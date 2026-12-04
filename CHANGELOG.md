@@ -2,7 +2,7 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
-## [1.4.1] - 2026-09-10
+## [1.4.1] - 2026-12-04
 
 ### Ajouté
 - **Le cadre de la vue joueurs reste visible sur la régie** : une fois l'outil 📺 quitté,
@@ -30,7 +30,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   l'enregistrement, ni à la repose, ni dans la liste blanche de l'import. DEF puis ATK
   et DM, ajoutés plus tard, avaient bien traité les trois points ; l'initiative, plus
   ancienne, n'avait jamais été reprise. Les modèles déjà enregistrés n'ont pas de
-  valeur : ré-enregistre-les depuis un token pour la leur donner.
+  valeur : renseigne-la depuis leur panneau d'édition (✎), nouveau dans cette version.
 
 ## [1.4.0] - 2026-09-09
 
