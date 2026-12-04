@@ -160,11 +160,15 @@ when the battlemap doesn't match the TV's aspect. The **📺** tool lets you cho
 portion shown to the players:
 
 - **draw a rectangle** on the map: that's what the players will see (the rest of the
-  map is dimmed on your console so you can tell) ;
+  map is dimmed on your console while you draw) ;
 - or **🎯 My view**: reuses the portion of the map currently visible on your console ;
 - **🗺 Whole map** returns to the default.
 
 The frame is saved with the scene and broadcast live. `Esc` leaves the tool.
+Once you leave the tool, **the frame's outline stays visible** on your console as a
+subtle dashed line (never on the player view), so you always know what is shown. If
+the players' screen doesn't have the frame's shape, they see a bit more map on two
+opposite edges: the frame is what they see **at minimum**.
 
 **Smooth movement**: on the player view, tokens **glide** to their new position instead
 of snapping — more legible on a large screen. (Respects the system "reduce motion"

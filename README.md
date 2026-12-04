@@ -171,11 +171,15 @@ bandes noires quand la battlemap n'est pas au format de la TV. L'outil **📺** 
 de choisir la portion montrée aux joueurs :
 
 - **trace un rectangle** sur la carte : c'est ce que verront les joueurs (le reste de
-  la carte est grisé sur ta régie pour te repérer) ;
+  la carte est grisé sur ta régie pendant le tracé) ;
 - ou **🎯 Ma vue** : reprend la portion de carte actuellement visible dans ta régie ;
 - **🗺 Toute la carte** revient au comportement par défaut.
 
 Le cadre est enregistré avec la scène et diffusé en direct. `Échap` quitte l'outil.
+Une fois l'outil quitté, **le contour du cadre reste affiché** sur ta régie, en pointillé
+discret (jamais sur la vue joueurs), pour toujours savoir ce qui est montré. Si l'écran
+des joueurs n'a pas la forme du cadre, ils voient un peu plus de carte sur deux bords
+opposés : le cadre est ce qu'ils voient **au minimum**.
 
 **Déplacement fluide** : sur la vue joueurs, les tokens **glissent** vers leur nouvelle
 position au lieu de sauter — plus lisible sur un grand écran. (Respecte le réglage

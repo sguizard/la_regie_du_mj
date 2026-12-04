@@ -5,6 +5,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [1.4.1] - 2026-09-10
 
 ### Ajouté
+- **Le cadre de la vue joueurs reste visible sur la régie** : une fois l'outil 📺 quitté,
+  le contour du cadre tracé s'affiche en permanence, en pointillé doré fin et un peu
+  transparent, sans assombrir la carte. Pendant le tracé, rien ne change. Le contour
+  n'apparaît jamais sur la vue joueurs, et rien n'est dessiné en mode « Toute la carte ».
 - **Panneau d'édition des modèles de créature** : au survol d'une puce, **✎** ouvre un
   panneau reprenant tous les champs du modèle — nom, type, initiative, DEF, ATK, DM,
   couleur, taille, PV max, PV vus par les joueurs, apparence et états. Modifier un

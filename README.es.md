@@ -174,12 +174,16 @@ franjas negras cuando el mapa de batalla no tiene el formato de la TV. La herram
 **📺** permite elegir la parte que se muestra a los jugadores:
 
 - **traza un rectángulo** sobre el mapa: es lo que verán los jugadores (el resto del
-  mapa se atenúa en tu consola para orientarte) ;
+  mapa se atenúa en tu consola mientras trazas) ;
 - o **🎯 Mi vista**: reutiliza la parte del mapa actualmente visible en tu consola ;
 - **🗺 Todo el mapa** vuelve al comportamiento por defecto.
 
 El encuadre se guarda con la escena y se difunde en directo. `Esc` sale de la
 herramienta.
+Al salir de la herramienta, **el contorno del encuadre sigue visible** en tu consola,
+con un punteado discreto (nunca en la vista de jugadores), para saber siempre qué se
+muestra. Si la pantalla de los jugadores no tiene la forma del encuadre, ven un poco
+más de mapa por dos bordes opuestos: el encuadre es lo que ven **como mínimo**.
 
 **Movimiento fluido**: en la vista de jugadores, los tokens **se deslizan** hacia su
 nueva posición en lugar de saltar — más legible en una pantalla grande. (Respeta el

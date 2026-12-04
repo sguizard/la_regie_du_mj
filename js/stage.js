@@ -272,7 +272,10 @@ export class Stage {
     if (this.mode === 'gm' && this.calibrateRect) this._drawCalibrateRect(ctx);
     if (this.mode === 'gm' && this.marquee) this._drawMarquee(ctx);
     if (this.mode === 'gm' && this.ruler) this._drawRuler(ctx);
-    if (this.mode === 'gm' && this.frameEditing) this._drawPlayerFrame(ctx);
+    if (this.mode === 'gm') {
+      if (this.frameEditing) this._drawPlayerFrame(ctx);
+      else if (this.scene?.playerFrame) this._drawPlayerFrameOutline(ctx);
+    }
     if (this.pings.length) this._drawPings(ctx);
 
     if (this._animActive) this.invalidate(); // continue l'anim des tokens
@@ -295,6 +298,22 @@ export class Stage {
     ctx.fill('evenodd');
     ctx.strokeStyle = '#f2d574';
     ctx.lineWidth = 2;
+    ctx.setLineDash([9, 5]);
+    ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    ctx.restore();
+  }
+
+  /** Régie, hors outil 📺 : simple rappel du cadre tracé — trait fin et un peu
+   *  transparent, sans voile, pour rester discret pendant le jeu. Les joueurs voient
+   *  en réalité un peu plus large si leur écran n'a pas la forme du cadre. */
+  _drawPlayerFrameOutline(ctx) {
+    const f = this.scene.playerFrame;
+    const a = this.worldToScreen({ x: f.x, y: f.y });
+    const b = this.worldToScreen({ x: f.x + f.w, y: f.y + f.h });
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    ctx.strokeStyle = '#f2d574';
+    ctx.lineWidth = 1.5;
     ctx.setLineDash([9, 5]);
     ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
     ctx.restore();
