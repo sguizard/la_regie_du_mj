@@ -53,3 +53,20 @@ test('initiativePayload : visible seulement si actif ET montré aux joueurs', ()
   assert.equal(initiativePayload({ on: true, showPlayers: false, turnId: 'a', round: 2 }).on, false);
   assert.deepEqual(initiativePayload({ on: true, showPlayers: true, turnId: 'a', round: 2 }), { on: true, turnId: 'a', round: 2 });
 });
+
+test('combatWindowPayload : combattants triés, autres tokens à part, tour masqué hors combat', async () => {
+  const { combatWindowPayload } = await import('../js/model/combat.js');
+  const toks = [tk('a', 5, 'Alda', { hpMax: 10, hp: 0, conditions: ['à terre'] }), tk('b', 12, 'Borin'), tk('c', null, 'Ciel')];
+  const cs = { on: true, showPlayers: false, turnId: 'b', round: 3 };
+  const p = combatWindowPayload(cs, toks, 'Crypte');
+  assert.deepEqual(p.list.map((t) => t.id), ['b', 'a']);
+  assert.equal(p.list[1].downed, true);
+  assert.deepEqual(p.list[1].conditions, ['à terre']);
+  assert.deepEqual(p.others.map((t) => t.id), ['c']);
+  assert.equal(p.turnId, 'b');
+  assert.equal(p.round, 3);
+  assert.equal(combatWindowPayload({ ...cs, on: false }, toks, 'Crypte').turnId, null);
+  const none = combatWindowPayload(null, [], null);
+  assert.equal(none.hasScene, false);
+  assert.equal(none.on, false);
+});

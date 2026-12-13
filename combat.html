@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<!-- La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later -->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ordre de combat</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="cw-body">
+  <div class="app cw-app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <strong class="brand" data-i18n="cw.title">Ordre de combat</strong>
+        <span id="cw-scene" class="scene-name"></span>
+      </div>
+      <div class="topbar-right">
+        <select id="lang-select" class="lang-select" data-i18n-title="lang.label"></select>
+      </div>
+    </header>
+
+    <div class="cw-controls">
+      <button id="cw-toggle" class="btn btn-small"></button>
+      <button id="cw-prev" class="init-nav" data-i18n-title="combat.prev">◀</button>
+      <span id="cw-round" class="cw-round"></span>
+      <button id="cw-next" class="init-nav" data-i18n-title="combat.next">▶</button>
+      <button id="cw-players" class="init-toggle" data-i18n-title="combat.showPlayers">👁</button>
+    </div>
+
+    <main id="cw-main" class="cw-main">
+      <p id="cw-status" class="cw-status hidden"></p>
+      <div id="cw-list" class="cw-list"></div>
+      <details id="cw-others-box" class="cw-others-box" open>
+        <summary data-i18n="cw.others">Sans initiative</summary>
+        <div id="cw-others" class="cw-others"></div>
+      </details>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initCombatWindow } from './js/combat-window.js';
+    initCombatWindow();
+  </script>
+</body>
+</html>

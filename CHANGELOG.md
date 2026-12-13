@@ -5,6 +5,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **Ordre de combat dans une fenêtre séparée** (`combat.html`, bouton **⧉** de la barre
+  d'initiative) : liste verticale des combattants avec initiative et PV modifiables,
+  états, lancer / terminer le combat, tour précédent / suivant (aussi ← et → ou Espace),
+  clic sur une ligne pour donner le tour, affichage aux joueurs, et initiative à donner
+  aux tokens qui n'en ont pas. Tout reste synchronisé avec la régie, dans les deux sens.
 - **Atelier de tokens, dans une fenêtre séparée** (`tokens.html`, bouton **🛠 Atelier**
   de la régie ou depuis l'accueil) : bibliothèque de tokens avec recherche (nom,
   étiquettes, notes) et filtres par type et étiquette ; création d'un token par image
