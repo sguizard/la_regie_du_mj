@@ -653,9 +653,10 @@ a.btn { display: inline-block; text-decoration: none; }
 #ws-bg { width: 44px; height: 28px; padding: 0 2px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; }
 .pill { white-space: nowrap; }
 /* ---------- Fiches de personnage ---------- */
-#sheets-panel { top: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); z-index: 8; background: var(--bg-elev); }
+#sheets-panel { top: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); z-index: 8; background: var(--bg-elev); max-height: calc(100% - 72px); }
 #btn-sheets.active { border-color: var(--accent); color: var(--accent); }
-.sh-layout { display: grid; grid-template-columns: 180px 1fr; gap: 12px; min-height: 0; }
+/* flex: none — sinon la grille rétrécit dans le panneau défilant et « Fermer » recouvre la fiche */
+.sh-layout { display: grid; grid-template-columns: 180px 1fr; gap: 12px; flex: none; }
 .sh-side { display: flex; flex-direction: column; gap: 6px; }
 .sh-list { display: flex; flex-direction: column; gap: 3px; }
 .sh-item {
