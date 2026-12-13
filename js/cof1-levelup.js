@@ -10,7 +10,7 @@ import { lancerDeVie, mod } from './model/cof1.js';
 import { profilDuPack } from './model/cof1-pack.js';
 import { candidateVoies, canPick, picksCost, sheetPoints, applyLevelUp } from './model/cof1-level.js';
 import { voieParNom } from './model/cof1-sheet.js';
-import { capTextNode } from './cof1-captext.js';
+import { capTable } from './cof1-captable.js';
 
 /**
  * @param {import('./model/cof1-pack.js').Pack} pack
@@ -66,37 +66,40 @@ export function openLevelUp(pack, sheet, onDone) {
     updRoll();
     body.append(el('p', { class: 'floaty-sub', text: tr('lvl.hitDie') }), el('div', { class: 'lvl-row' }, [roll, inp, gain]));
 
-    // --- capacités
+    // --- capacités : tableau Voies × rangs
     const left = points - picksCost(voies, picks);
-    body.append(el('p', { class: 'floaty-sub', text: tr('lvl.points', { left, total: points }) }));
-    const list = el('div', { class: 'wiz-voies' });
-    voies.forEach((v, i) => {
-      const taken = picks.filter((x) => x === i).length;
-      const chk = canPick(voies, newLevel, points, picks, i);
-      const add = el('button', { class: 'btn btn-small', text: `+ ${tr('lvl.rank')} ${chk.rank} (${chk.cost} pt)` });
-      add.disabled = !chk.ok;
-      add.title = chk.ok ? (v.caps?.[chk.rank - 1] || '') : chk.reason;
-      add.addEventListener('click', () => { picks = [...picks, i]; render(); });
-      const rm = el('button', { class: 'tl-x', text: '↶', title: tr('sheets.remove') });
-      rm.addEventListener('click', () => {
-        const last = picks.lastIndexOf(i);
-        picks = picks.filter((_, k) => k !== last);
-        render();
-      });
-      const now = v.rank + taken;
-      const capName = now > 0 ? v.caps?.[now - 1] : '';
+    const rows = voies.map((v) => {
       const pv = voieParNom(pack, sheet.profilId, v.name);
-      const nextDef = pv?.capacites.find((c) => c.rang === chk.rank);
-      list.append(el('div', { class: 'lvl-voie' + (taken ? ' on' : '') }, [
-        el('span', { class: 'wiz-voie-name', text: v.name }),
-        el('span', { class: 'wiz-voie-cap', text: `${tr('lvl.rank')} ${v.rank}${taken ? ` → ${now}` : ''}${capName ? ` · ${capName}` : ''}` }),
-        el('div', { class: 'lvl-btns' }, [taken ? rm : null, add]),
-        nextDef?.texte ? el('details', { class: 'cap-details' }, [
-          el('summary', { text: `${tr('lvl.rank')} ${chk.rank} : ${nextDef.nom || ''}` }), capTextNode(nextDef),
-        ]) : null,
-      ]));
+      return { name: v.name, caps: v.caps, defs: [1, 2, 3, 4, 5].map((r) => pv?.capacites.find((c) => c.rang === r) || null) };
     });
-    body.append(list, el('p', { class: 'wiz-info', text: tr('lvl.help') }));
+    const cellState = (i, r) => {
+      const base = voies[i].rank || 0;
+      const taken = picks.filter((x) => x === i).length;
+      if (r <= base) return { state: 'acquise' };
+      if (r <= base + taken) return { state: 'session' };
+      if (r > base + taken + 1) return { state: 'bloquee', reason: tr('captable.needPrev', { n: base + taken + 1 }) };
+      const chk = canPick(voies, newLevel, points, picks, i);
+      return chk.ok ? { state: 'dispo' } : { state: 'bloquee', reason: chk.reason };
+    };
+    const onCell = (i, r, state) => {
+      if (state === 'dispo') picks = [...picks, i];
+      else {
+        // retirer le rang r retire aussi les rangs choisis au-dessus
+        let drop = (voies[i].rank || 0) + picks.filter((x) => x === i).length - (r - 1);
+        const kept = [];
+        for (let k = picks.length - 1; k >= 0; k--) {
+          if (picks[k] === i && drop > 0) { drop--; continue; }
+          kept.unshift(picks[k]);
+        }
+        picks = kept;
+      }
+      render();
+    };
+    body.append(
+      el('p', { class: 'floaty-sub', text: tr('lvl.capacities') }),
+      capTable({ rows, cellState, onCell, budget: tr('lvl.points', { left, total: points }) }),
+      el('p', { class: 'wiz-info', text: tr('lvl.help') }),
+    );
   }
   render();
 }

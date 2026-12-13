@@ -11,7 +11,8 @@ import { t as tr } from './i18n.js';
 import { CARACS, mod, tirage6, repartitionValide, valeursDepuisRepartition } from './model/cof1.js';
 import { raceDuPack, profilDuPack } from './model/cof1-pack.js';
 import { WIZARD_STEPS, stepErrors, sheetFromWizard } from './model/cof1-wizard.js';
-import { capTextNode, charHelp, charsHelpNode } from './cof1-captext.js';
+import { charHelp, charsHelpNode } from './cof1-captext.js';
+import { capTable } from './cof1-captable.js';
 
 const signed = (v) => (v >= 0 ? '+' : '') + v;
 const byNom = (a, b) => (a.nom || a.id).localeCompare(b.nom || b.id, 'fr');
@@ -169,26 +170,23 @@ export function openWizard(pack, onDone) {
     capacites() {
       const p = profilDuPack(pack, c.profilId);
       body.append(info(tr('wiz.pickTwo')));
-      const list = el('div', { class: 'wiz-voies' });
-      for (const v of p?.voies ?? []) {
-        const cap = v.capacites.find((x) => x.rang === 1);
-        const box = el('input', { type: 'checkbox' });
-        box.checked = c.voies.includes(v.id);
-        box.disabled = !box.checked && c.voies.length >= 2;
-        box.addEventListener('change', () => {
-          c.voies = box.checked ? [...c.voies, v.id] : c.voies.filter((x) => x !== v.id);
-          render();
-        });
-        list.append(el('label', { class: 'wiz-voie', title: cap?.texte || '' }, [
-          box,
-          el('span', { class: 'wiz-voie-name', text: v.nom || v.id }),
-          el('span', { class: 'wiz-voie-cap', text: cap?.nom ? `${tr('wiz.rank1')} : ${cap.nom}` : '' }),
-        ]));
-        if (cap?.texte) {
-          list.append(el('details', { class: 'cap-details' }, [el('summary', { text: tr('sheets.capText') }), capTextNode(cap)]));
-        }
-      }
-      body.append(list);
+      const voies = p?.voies ?? [];
+      const rows = voies.map((v) => ({
+        name: v.nom || v.id,
+        caps: [1, 2, 3, 4, 5].map((r) => v.capacites.find((x) => x.rang === r)?.nom || ''),
+        defs: [1, 2, 3, 4, 5].map((r) => v.capacites.find((x) => x.rang === r) || null),
+      }));
+      const cellState = (i, r) => {
+        if (r > 1) return { state: 'bloquee', reason: tr('captable.rank1Only') };
+        if (c.voies.includes(voies[i].id)) return { state: 'session' };
+        return c.voies.length < 2 ? { state: 'dispo' } : { state: 'bloquee', reason: tr('captable.twoDone') };
+      };
+      const onCell = (i, _r, state) => {
+        const id = voies[i].id;
+        c.voies = state === 'session' ? c.voies.filter((x) => x !== id) : [...c.voies, id];
+        render();
+      };
+      body.append(capTable({ rows, cellState, onCell, budget: tr('captable.rank1Count', { n: c.voies.length }) }));
     },
 
     equipement() {
