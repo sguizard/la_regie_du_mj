@@ -302,8 +302,16 @@ js/
   backup.js     JSON export / import of the whole campaign
   stage.js      pan/zoom camera + image / grid / tokens / fog rendering
   fog.js        fog mask (brush, eraser, undo)
-  gm.js         console screen
+  gm.js         console screen: entry point (initGM)
+  gm/           console screen, one module per area: state (shared state S), scene
+                (open scene, saving, broadcasting), topbar, sidebar, toolbar, combat,
+                fog (fog + Ctrl+Z), tokens, token-list, canvas, templates, notes,
+                panels, keyboard, ui (dialogs, hint bubble)
+  model/        pure logic, no DOM, typed with JSDoc: types, combat, tokens,
+                scenes, fog-history, undo
   player.js     player view screen
+tests/          data model tests (node --test tests/*.test.js)
+jsconfig.json   type checking without a build step: tsc -p jsconfig.json
 ```
 
 Add `?debug` to the URL to expose the internal state on `window.__mj`.
