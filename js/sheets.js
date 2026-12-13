@@ -18,7 +18,9 @@
 
 import { $, el, uid, debounce } from './util.js';
 import * as db from './db.js';
-import { t as tr } from './i18n.js';
+import { t as tr, initI18n, applyI18n, getLang, setLang, availableLangs } from './i18n.js';
+import { Bus } from './sync.js';
+import { askConfirm } from './gm/ui.js';
 import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
 import { computeSheet, voieParNom } from './model/cof1-sheet.js';
@@ -144,6 +146,83 @@ export function getSheet(id) { return sheets.find((s) => s.id === id) || null; }
 async function saveSheet(s) {
   s.updatedAt = Date.now();
   await db.put('sheets', s);
+  bus?.send({ t: MSG_SHEET, id: s.id, from: INSTANCE });
+}
+
+// ---------------------------------------------------------------- fenêtre séparée
+// Une fiche peut s'ouvrir seule dans sheet.html?id=… (fenêtre « mjtb_sheet »).
+// Les deux fenêtres lisent la même base ; chaque enregistrement est annoncé par
+//   { t:'sheetSaved', id, from, deleted? }
+// et l'autre fenêtre relit la fiche (la régie réaligne alors les tokens liés).
+export const MSG_SHEET = 'sheetSaved';
+export const SHEET_WINDOW_NAME = 'mjtb_sheet';
+const SHEET_WINDOW_FEATURES = 'popup,width=900,height=1000';
+const INSTANCE = uid('win');
+let bus = null;           // canal de synchro (régie : celui de la régie ; fenêtre : le sien)
+let standalone = false;   // vrai dans sheet.html
+
+/** Ouvre (ou ramène devant) la fenêtre séparée sur une fiche. */
+export function openSheetWindow(id) {
+  const w = window.open(`sheet.html?id=${encodeURIComponent(id)}`, SHEET_WINDOW_NAME, SHEET_WINDOW_FEATURES);
+  w?.focus?.();
+  return w;
+}
+
+/** Une autre fenêtre a enregistré (ou supprimé) une fiche : on la relit. */
+async function onRemoteSheet(m) {
+  if (!m?.id || m.from === INSTANCE) return;
+  const row = m.deleted ? null : await db.get('sheets', m.id);
+  const fresh = row ? normalizeSheet(row) : null;
+  const i = sheets.findIndex((x) => x.id === m.id);
+  // on garde le même objet : les champs déjà affichés y restent branchés
+  if (fresh && i >= 0) Object.assign(sheets[i], fresh);
+  else if (fresh) sheets.push(fresh);
+  else if (i >= 0) sheets.splice(i, 1);
+  sheets.sort(byName);
+  const wasEditing = editing?.id === m.id;
+  if (wasEditing) editing = fresh ? getSheet(m.id) : null;
+  if (!standalone && ctx) {
+    let changed = false;
+    for (const t of ctx.getTokens()) {
+      if (t.sheetId !== m.id) continue;
+      if (!fresh) { delete t.sheetId; changed = true; } else if (applySheetToToken(fresh, t)) changed = true;
+    }
+    if (changed) ctx.onTokensChanged();
+  }
+  renderList();
+  if (wasEditing) {
+    const host = $('#sheets-editor');
+    const typing = document.hasFocus() && !!host?.contains(document.activeElement);
+    renderEditor({ keepFocus: !!typing });
+  }
+  if (standalone) updateWindowTitle();
+}
+
+function updateWindowTitle() {
+  document.title = (editing?.name || tr('misc.unnamed')) + ' — ' + tr('sheets.title');
+}
+
+/** Point d'entrée de sheet.html : une seule fiche, synchronisée avec la régie. */
+export async function initSheetWindow() {
+  initI18n();
+  applyI18n(document);
+  standalone = true;
+  document.body.classList.add('sheet-window');
+  const sel = $('#lang-select');
+  if (sel) {
+    for (const l of availableLangs()) sel.append(el('option', { value: l, text: { fr: 'Français', en: 'English', es: 'Español' }[l] || l.toUpperCase() }));
+    sel.value = getLang();
+    sel.addEventListener('change', () => setLang(sel.value));
+  }
+  ctx = { getTokens: () => [], onTokensChanged: () => {}, askConfirm };
+  await db.openDB();
+  bus = new Bus();
+  bus.on(MSG_SHEET, onRemoteSheet);
+  sheets = (await db.getAll('sheets')).map(normalizeSheet).sort(byName);
+  editing = getSheet(new URLSearchParams(location.search).get('id'));
+  window.addEventListener('langchange', () => { applyI18n(document); renderEditor(); updateWindowTitle(); });
+  renderEditor();
+  updateWindowTitle();
 }
 const saveDebounced = debounce(() => editing && saveSheet(editing), 250);
 /** Toute modification de la fiche ouverte : recalcul COF1 puis enregistrement différé. */
@@ -161,6 +240,8 @@ function saveEditingSoon() {
  */
 export async function initSheets(c) {
   ctx = c;
+  bus = c.bus || null;
+  bus?.on(MSG_SHEET, onRemoteSheet);
   await reloadSheets();
   $('#btn-sheets').addEventListener('click', () => toggleSheetsPanel());
   $('#sheets-close').addEventListener('click', () => setSheetsOpen(false));
@@ -286,6 +367,7 @@ async function createFromWizard(fields) {
 async function deleteSheet(s) {
   if (!(await ctx.askConfirm(tr('sheets.confirmDelete', { name: s.name || tr('misc.unnamed') })))) return;
   await db.del('sheets', s.id);
+  bus?.send({ t: MSG_SHEET, id: s.id, from: INSTANCE, deleted: true });
   sheets = sheets.filter((x) => x !== s);
   if (editing === s) editing = null;
   let changed = false;
@@ -568,6 +650,7 @@ function textarea(key, label, rows = 3) {
  *  partagé a bougé, mise à jour immédiate des tokens liés sur la carte. */
 function onSheetEdited(linked) {
   saveEditingSoon();
+  if (standalone) updateWindowTitle();
   if (linked) {
     let changed = false;
     for (const t of ctx.getTokens()) if (t.sheetId === editing.id && applySheetToToken(editing, t)) changed = true;
@@ -592,12 +675,18 @@ function renderEditor({ keepFocus = false } = {}) {
   host.innerHTML = '';
   host.dataset.sheetId = editing?.id || '';
   if (!editing) {
-    host.append(el('p', { class: 'tl-empty', text: tr('sheets.pick') }));
+    host.append(el('p', { class: 'tl-empty', text: tr(standalone ? 'sheets.notFound' : 'sheets.pick') }));
     return;
   }
   const s = editing;
   const ed = EDITIONS[s.edition] || EDITIONS[DEFAULT_EDITION];
   autoCalc(); // valeurs calculées à jour avant de construire les champs
+
+  if (!standalone) {
+    const pop = el('button', { class: 'btn btn-small sh-popout', text: tr('sheets.popout'), title: tr('sheets.popoutTitle') });
+    pop.addEventListener('click', () => { saveSheet(s).then(() => openSheetWindow(s.id)); });
+    host.append(pop);
+  }
 
   // --- identité
   const edSel = el('select', { 'data-field': 'edition' });
@@ -734,7 +823,9 @@ function renderEditor({ keepFocus = false } = {}) {
     textarea('notes', tr('sheets.notes'), 4),
   );
 
-  const del = el('button', { class: 'btn btn-small btn-danger btn-block', text: tr('sheets.delete') });
-  del.addEventListener('click', () => deleteSheet(s));
-  host.append(del);
+  if (!standalone) {
+    const del = el('button', { class: 'btn btn-small btn-danger btn-block', text: tr('sheets.delete') });
+    del.addEventListener('click', () => deleteSheet(s));
+    host.append(del);
+  }
 }

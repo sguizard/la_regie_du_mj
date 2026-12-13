@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!-- La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later -->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiche de personnage</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app sheet-app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <strong class="brand" data-i18n="sheets.title">Fiches de personnage</strong>
+      </div>
+      <div class="topbar-right">
+        <select id="lang-select" class="lang-select" data-i18n-title="lang.label"></select>
+      </div>
+    </header>
+    <main class="sheet-main">
+      <div id="sheets-editor" class="sh-editor"></div>
+    </main>
+  </div>
+
+  <!-- ============ BOÎTE DE CONFIRMATION ============ -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-text">
+      <p id="confirm-modal-text"></p>
+      <div class="modal-actions">
+        <button id="confirm-modal-cancel" class="btn btn-small" data-i18n="dialog.cancel">Annuler</button>
+        <button id="confirm-modal-ok" class="btn btn-small btn-danger" data-i18n="dialog.confirm">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initSheetWindow } from './js/sheets.js';
+    initSheetWindow();
+  </script>
+</body>
+</html>

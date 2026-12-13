@@ -757,3 +757,7 @@ a.btn { display: inline-block; text-decoration: none; }
 .sh-chars-help { display: flex; flex-direction: column; gap: 2px; }
 .sh-char-lbl[title] { cursor: help; }
 .sh-rules .btn { white-space: normal; height: auto; line-height: 1.3; padding-top: 4px; padding-bottom: 4px; }
+/* ---------- Fiche dans une fenêtre séparée (sheet.html) ---------- */
+.sheet-main { flex: 1; overflow-y: auto; padding: 14px; }
+.sheet-main .sh-editor { max-width: 900px; margin: 0 auto; }
+.sh-popout { align-self: flex-end; }

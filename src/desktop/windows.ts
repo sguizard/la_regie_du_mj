@@ -56,6 +56,17 @@ export const KNOWN_WINDOWS: WindowSpec[] = [
     width: 1100,
     height: 800,
   },
+  {
+    // Fiche de personnage seule (fil « création des fiches perso ») :
+    // sheet.html?id=<fiche> ; une seule fenêtre, rechargée sur la fiche demandée.
+    label: 'sheet',
+    matches: (u) => pageIs(u, 'sheet.html'),
+    urlFor: (u) => `sheet.html${u.search}`,
+    reloadWithParams: true,
+    title: 'La Régie du MJ — Fiche de personnage',
+    width: 900,
+    height: 1000,
+  },
 ];
 
 /** Ce que le code web attend de la valeur de retour de window.open. */
