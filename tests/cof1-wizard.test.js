@@ -54,9 +54,8 @@ test('sheetFromWizard : fiche Krush, puis calcul', () => {
     { name: 'Voie vive', rank: 1, caps: ['Voie vive 1', 'Voie vive 2', 'Voie vive 3', 'Voie vive 4', 'Voie vive 5'] },
     { name: 'Voie dure', rank: 1, caps: ['Voie dure 1', 'Voie dure 2', 'Voie dure 3', 'Voie dure 4', 'Voie dure 5'] },
   ]);
-  assert.equal(f.armorDef, 5);
-  assert.equal(f.shieldDef, 2);
-  assert.equal(f.equipment, 'épée\ndague\nMaille (DEF +5)\nGrand (DEF +2)');
+  assert.deepEqual(f.items.map((i) => [i.nom, i.categorie, i.def, i.equipe]), [['Maille', 'armure', 5, true], ['Grand', 'bouclier', 2, true]]);
+  assert.equal(f.equipment, 'épée\ndague');
   assert.equal(f.notes, 'Capacité raciale — Nyctalope');
   assert.deepEqual(computeSheet(pack, f)?.values, { init: 14, def: 17, hpMax: 16, atkContact: '+4', atkDistance: '+1', atkMagic: '' });
 });
@@ -64,7 +63,7 @@ test('sheetFromWizard : fiche Krush, puis calcul', () => {
 test('sheetFromWizard : option raciale, sans armure', () => {
   const f = sheetFromWizard(pack, { ...choix(), raceId: 'mixte', raceOption: 'a', armureId: null, bouclierId: null });
   assert.equal(f.notes, 'Capacité raciale — Héritage : Option A');
-  assert.equal(f.armorDef, null);
+  assert.deepEqual(f.items, []);
   assert.equal(f.equipment, 'épée\ndague');
   assert.throws(() => sheetFromWizard(pack, { ...choix(), profilId: 'zz' }));
 });

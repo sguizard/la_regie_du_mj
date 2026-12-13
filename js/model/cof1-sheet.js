@@ -13,6 +13,7 @@
 
 import * as R from './cof1.js';
 import { contextePour, profilDuPack } from './cof1-pack.js';
+import { equippedDefense, equippedWeapons } from './cof1-items.js';
 
 /** @typedef {import('./cof1-pack.js').Pack} Pack */
 /** @typedef {import('./cof1.js').Voie} Voie */
@@ -29,6 +30,7 @@ import { contextePour, profilDuPack } from './cof1-pack.js';
  * @property {number|null} [shieldDef]   bonus de DEF du bouclier
  * @property {number|null} [defMisc]     autres bonus de DEF
  * @property {number|null} [hpRolls]     total des jets de Dé de vie des niveaux 2 et plus
+ * @property {import('./cof1-items.js').InventoryEntry[]} [items]  inventaire (armure / bouclier / armes équipés)
  */
 
 /** « Voie du Maître d'armes » → « maitre d'armes ». @param {string} s */
@@ -82,10 +84,12 @@ export function computeSheet(pack, sheet) {
     const x = sheet.chars?.[c];
     if (x != null && Number.isFinite(+x)) caracBase[c] = +x;
   }
+  // armure / bouclier équipés dans l'inventaire : prioritaires sur la saisie
+  const eqDef = equippedDefense(sheet.items);
   const perso = {
     raceId: sheet.raceId, profilId: sheet.profilId, niveau, caracBase, capacites,
-    armure: { defBonus: sheet.armorDef ?? 0 },
-    bouclier: { defBonus: sheet.shieldDef ?? 0 },
+    armure: { defBonus: eqDef.armure ?? sheet.armorDef ?? 0 },
+    bouclier: { defBonus: eqDef.bouclier ?? sheet.shieldDef ?? 0 },
     defDivers: sheet.defMisc ?? 0,
     // jets des niveaux 2+ : un seul total saisi, rangé sur le niveau 2
     progression: niveau > 1 && sheet.hpRolls ? [{ niveau: 2, deVieJet: sheet.hpRolls, capacitesAjoutees: [] }] : [],
@@ -109,6 +113,11 @@ export function computeSheet(pack, sheet) {
     },
     detail: { pv, def, deVie: ctx.profil.deVie, caracMagie: ctx.profil.caracMagie ?? null },
     voiesInconnues,
+    armes: equippedWeapons(sheet.items).map((w) => ({
+      uid: w.uid, nom: w.nom, ...R.scoreArme(ctx, { des: w.des || '1d4', carac: w.carac === 'DEX' ? 'DEX' : 'FOR' }),
+      critMin: w.critMin ?? 20, portee: w.portee ?? null,
+    })),
+    defDepuisInventaire: { armure: eqDef.armure != null, bouclier: eqDef.bouclier != null },
     caracsManquantes: manquantes,
     jetsManquants: niveau > 1 && !sheet.hpRolls,
   };

@@ -349,6 +349,18 @@ node tools/cof1-pack.mjs ~/chemin/vers/fiche_persos_CO cof1-regles.json
 Le fichier produit est pour un usage personnel : ne le publiez pas
 (`cof1-regles*.json` est ignoré par git).
 
+Pour le catalogue d'objets des fiches (prix, matériel, montures), ajoutez un
+fichier d'objets au format `regie-du-mj/cof1-objets` saisi depuis votre livre :
+
+```bash
+node tools/cof1-pack.mjs ~/chemin/vers/fiche_persos_CO cof1-regles.json --objets cof1-objets.json
+```
+
+Les objets créés dans l'app (bouton « + Nouvel objet » du catalogue) restent
+sur la machine (localStorage), comme le pack ; chaque fiche garde une copie des
+objets de son inventaire. Une arme, une armure ou un bouclier coché « Équipé »
+entre dans le calcul de la fiche (DEF, attaque et DM).
+
 ## Licence
 
 **La Régie du MJ** — Copyright © 2026 Sébastien Guizard.
