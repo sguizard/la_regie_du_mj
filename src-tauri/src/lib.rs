@@ -10,6 +10,8 @@
 //!
 //! Les commandes natives (stockage sur disque, etc.) viendront ici.
 
+mod dropped;
+
 use tauri::{Manager, WindowEvent};
 
 const MAIN_LABEL: &str = "main";
@@ -19,7 +21,10 @@ const SECONDARY_LABELS: &[&str] = &["player", "tokens"];
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(dropped::DroppedFiles::default())
+        .invoke_handler(tauri::generate_handler![dropped::read_dropped_file])
         .on_window_event(|window, event| {
+            dropped::on_window_event(window, event);
             // Fermer la régie ferme aussi les fenêtres secondaires : sans la
             // régie, elles ne reçoivent plus rien.
             if window.label() == MAIN_LABEL && matches!(event, WindowEvent::Destroyed) {

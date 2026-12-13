@@ -95,9 +95,9 @@ class NativeWindow implements WindowHandle {
       return;
     }
     const { label, title, width, height } = this.spec;
-    // dragDropEnabled: false laisse le glisser-déposer HTML5 à la page (dépôt
-    // d'images, réordonnancement) ; sinon Tauri intercepte les dépôts de fichiers.
-    const w = new WebviewWindow(label, { url, title, width, height, minWidth: 480, minHeight: 320, dragDropEnabled: false });
+    // Glisser-déposer natif actif : les fichiers déposés sont relayés à la
+    // page par src/desktop/dragdrop.ts.
+    const w = new WebviewWindow(label, { url, title, width, height, minWidth: 480, minHeight: 320 });
     void w.once('tauri://error', (e) => {
       this.open = false;
       console.error(`[mj] fenêtre « ${label} » impossible à créer`, e.payload);
