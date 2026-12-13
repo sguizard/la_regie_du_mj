@@ -323,9 +323,11 @@ js/
                 combat, fog (brouillard + Ctrl+Z), tokens, token-list, canvas,
                 templates, notes, panels, keyboard, ui (dialogues, bulle d'aide)
   model/        logique pure, sans DOM, typée en JSDoc : types, combat, tokens,
-                scenes, fog-history, undo
+                scenes, fog-history, undo, cof1 (moteur de règles des fiches COF1),
+                cof1-pack (pack de règles importé)
   player.js     écran vue joueurs
 tests/          tests du modèle de données (node --test tests/*.test.js)
+tools/cof1-pack.mjs  génère le pack de règles COF1 depuis un dossier fiche_persos_CO
 jsconfig.json   vérification de types sans build : tsc -p jsconfig.json
 ```
 
@@ -333,6 +335,19 @@ Ajoute `?debug` à l'URL pour exposer l'état interne sur `window.__mj`.
 
 Aucune dépendance ni étape de build : les tests utilisent le lanceur intégré à
 Node.js (≥ 20), et `tsc` (TypeScript) vérifie les fichiers marqués `// @ts-check`.
+
+## Pack de règles COF1
+
+Les calculs des fiches COF1 (DEF, PV, attaques, points de capacité…) sont dans
+le dépôt, mais pas les données du jeu (races, profils, Voies, capacités), qui
+sont sous droits Black Book Éditions. Chacun les fournit depuis sa propre copie :
+
+```bash
+node tools/cof1-pack.mjs ~/chemin/vers/fiche_persos_CO cof1-regles.json
+```
+
+Le fichier produit est pour un usage personnel : ne le publiez pas
+(`cof1-regles*.json` est ignoré par git).
 
 ## Licence
 

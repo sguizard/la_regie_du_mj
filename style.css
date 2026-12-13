@@ -686,6 +686,10 @@ a.btn { display: inline-block; text-decoration: none; }
 .sh-pool-row { display: flex; align-items: center; gap: 4px; }
 .sh-pool-row input { text-align: center; }
 .sh-hint { margin: 0; font-size: 11px; color: var(--text-dim); }
+.sh-rules { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.sh-rules .floaty-sub { margin: 0; }
+.sh-rules-err { color: var(--danger); white-space: pre-line; }
+.sh-rules-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .sh-rows { display: flex; flex-direction: column; gap: 4px; }
 .sh-weapon { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 4px; align-items: center; }
 .sh-voies { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }

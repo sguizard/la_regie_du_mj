@@ -22,3 +22,6 @@ Thumbs.db
 
 # Rust
 target/
+
+# Pack de règles COF1 (données sous droits BBE, usage personnel)
+cof1-regles*.json
