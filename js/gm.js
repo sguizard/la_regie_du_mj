@@ -8,6 +8,11 @@ import { Stage, defaultGrid } from './stage.js';
 import { importScenes, importTokens } from './import.js';
 import { buildBackup, restoreBackup, isBackupFormat, isEmptyBackup } from './backup.js';
 import { t as tr, applyI18n } from './i18n.js';
+import {
+  MSG_LIBRARY, MSG_PLACE, MSG_PLACED, openTokensWindow,
+  normalizeTemplate, templateToToken, matchesTemplate, allTags,
+} from './library.js';
+import * as sheets from './sheets.js';
 
 let stage, bus;
 let decks = [];
@@ -120,11 +125,17 @@ export async function initGM() {
   wireSidebar();
   wireToolbar();
   wireMultiProps();
-  wireTplProps();
   wireCanvas();
   wireKeyboard();
   wireWheelNumbers();
   wireCombat();
+  wireLibrary();
+  await sheets.initSheets({
+    getTokens: () => (stage.scene ? stage.tokens : []),
+    onTokensChanged: refreshAfterSheetEdit,
+    askConfirm,
+  });
+  wireSheetLink();
   window.addEventListener('langchange', () => {
     applyI18n(document);
     updateBlackoutBtn();
@@ -275,6 +286,7 @@ async function toggleFullscreen() {
 async function wipeAll() {
   if (!(await askConfirm(tr('confirm.wipe')))) return;
   await db.clearAll();
+  await sheets.reloadSheets();
   for (const u of thumbUrls.values()) URL.revokeObjectURL(u);
   thumbUrls.clear(); tokenImages.clear();
   decks = []; scenes = []; tokenLib = []; templates = [];
@@ -435,6 +447,7 @@ async function importCampaign(file) {
   clearUndo();
 
   await reloadAll();
+  await sheets.reloadSheets();
   refreshStorage();
   showHint(tr('backup.done'));
 }
@@ -825,6 +838,8 @@ async function selectScene(id) {
 
   const image = await blobToBitmap(s.imageBlob);
   stage.setScene(s, image, { fit: true });
+  // les PV d'un PJ ont pu bouger sur une autre carte : sa fiche fait foi
+  const sheetSynced = sheets.syncSceneTokens(stage.tokens);
   if (stage.fog) await stage.fog.loadBlob(s.fogBlob || null);
   clearUndo();
   updateFogUndoBtn();
@@ -846,6 +861,7 @@ async function selectScene(id) {
   updateFrameGroupUI();
   renderTokenList();
   renderSidebar();
+  if (sheetSynced) await persistCurrentScene();
 }
 
 // ---------------------------------------------------------------- barre d'outils
@@ -917,14 +933,8 @@ function wireToolbar() {
   $('#file-token').addEventListener('change', async (e) => {
     const created = await importTokens([...e.target.files]);
     e.target.value = '';
+    if (created.length) notifyLibrary();
     await reloadAll();
-    // Le même champ fichier sert aux deux panneaux : sans cet aiguillage, une
-    // image importée depuis l'édition d'un modèle irait au token sélectionné.
-    if (editingTpl) {
-      if (created[0]) { editingTpl.imageRef = created[0].id; await persistTpl(); }
-      renderTplAppearance();
-      return;
-    }
     const t = selectedToken();
     if (t && created[0]) { t.imageRef = created[0].id; await afterTokenEdit(); }
     renderAppearance();
@@ -1203,7 +1213,6 @@ function toggleConfig() {
 function closeFloaties() {
   setConfigOpen(false);
   setNotesOpen(false);
-  setTplPropsOpen(false);
 }
 
 // ---------------------------------------------------------------- panneaux flottants
@@ -1647,7 +1656,6 @@ async function duplicateSelectedTokens() {
 function openTokenProps(t) {
   stage.selectOnly(t.id);
   $('#multi-props').classList.add('hidden');
-  setTplPropsOpen(false);
   $('#tp-label').value = t.label || '';
   $('#tp-type').value = t.type === 'pj' || t.type === 'pnj' ? t.type : '';
   $('#tp-init').value = t.initiative ?? '';
@@ -1661,6 +1669,7 @@ function openTokenProps(t) {
   $('#tp-hp').value = t.hp ?? '';
   $('#tp-hpmax').value = t.hpMax ?? '';
   $('#tp-hpshare').value = t.hpShare || 'off';
+  renderSheetSelect(t);
   $('#token-props').classList.remove('hidden');
   renderAppearance();
   renderTokenConditions();
@@ -1720,6 +1729,8 @@ function toggleCondition(target, c, onChange) {
 
 // ---------------------------------------------------------------- liste des tokens (combat)
 async function afterTokenEdit() {
+  // un token lié à une fiche PJ y remonte ses PV / DEF / initiative / nom
+  if (sheets.pullFromTokens(stage.tokens)) refreshOpenTokenProps();
   stage.invalidate();
   renderTokenList();
   refreshCombatAfterTokenChange();
@@ -1732,6 +1743,65 @@ function setTokenHp(t, value) {
   t.hp = Math.max(0, Math.round(value || 0));
   if (stage.selectedTokenId === t.id) $('#tp-hp').value = t.hp;
   afterTokenEdit();
+}
+
+// ---------------------------------------------------------------- fiches PJ
+/** Une fiche a été modifiée et a réécrit des tokens de la scène : même chose
+ *  qu'afterTokenEdit, sans remonter vers la fiche (elle vient de faire foi). */
+async function refreshAfterSheetEdit() {
+  stage.invalidate();
+  renderTokenList();
+  refreshCombatAfterTokenChange();
+  refreshOpenTokenProps();
+  await persistCurrentScene();
+  broadcastTokens();
+}
+
+/** Rafraîchit les champs partagés du panneau du token, s'il est ouvert. */
+function refreshOpenTokenProps() {
+  if ($('#token-props').classList.contains('hidden')) return;
+  const t = stage.tokens.find((x) => x.id === stage.selectedTokenId);
+  if (!t) return;
+  const set = (sel, v) => { if (document.activeElement !== $(sel)) $(sel).value = v; };
+  set('#tp-label', t.label || '');
+  set('#tp-type', t.type === 'pj' || t.type === 'pnj' ? t.type : '');
+  set('#tp-init', t.initiative ?? '');
+  set('#tp-def', t.def ?? '');
+  set('#tp-hp', t.hp ?? '');
+  set('#tp-hpmax', t.hpMax ?? '');
+  set('#tp-atk', atkText(t.atk));
+}
+
+function renderSheetSelect(t) {
+  const sel = $('#tp-sheet');
+  sel.innerHTML = '';
+  sel.append(el('option', { value: '', text: tr('sheets.none') }));
+  for (const s of sheets.allSheets()) sel.append(el('option', { value: s.id, text: s.name || tr('misc.unnamed') }));
+  sel.append(el('option', { value: '__new', text: tr('sheets.createFromToken') }));
+  sel.value = t.sheetId && sheets.getSheet(t.sheetId) ? t.sheetId : '';
+  $('#tp-sheet-open').disabled = !sel.value;
+}
+
+function wireSheetLink() {
+  const selectedToken = () => stage.tokens.find((x) => x.id === stage.selectedTokenId);
+  $('#tp-sheet').addEventListener('change', async (e) => {
+    const t = selectedToken();
+    if (!t) return;
+    const v = e.target.value;
+    if (v === '__new') {
+      const s = await sheets.createSheetFromToken(t);
+      sheets.openSheet(s.id);
+    } else {
+      await sheets.linkToken(t, v || null);
+    }
+    renderSheetSelect(t);
+    refreshOpenTokenProps();
+    await refreshAfterSheetEdit();
+  });
+  $('#tp-sheet-open').addEventListener('click', () => {
+    const t = selectedToken();
+    if (t?.sheetId) sheets.openSheet(t.sheetId);
+  });
 }
 
 // ---------------------------------------------------------------- édition groupée
@@ -1969,7 +2039,13 @@ function tokenListRow(t) {
   del.addEventListener('click', (e) => { e.stopPropagation(); deleteTokens([t.id]); });
 
   const line2 = el('div', { class: 'tl-line2' });
-  line2.append(gear, eye, del);
+  line2.append(gear, eye);
+  if (t.sheetId && sheets.getSheet(t.sheetId)) {
+    const sh = el('button', { class: 'tl-btn', text: '📜', title: tr('sheets.openTitle') });
+    sh.addEventListener('click', (e) => { e.stopPropagation(); sheets.openSheet(t.sheetId); });
+    line2.append(sh);
+  }
+  line2.append(del);
 
   const hpWrap = el('span', { class: 'tl-hp' });
   if (hasHp) {
@@ -2082,6 +2158,7 @@ function renderAppearanceInto(host, target, onChange) {
       e.stopPropagation();
       if (!(await askConfirm(tr('appearance.confirmRemoveLib', { name: t.name })))) return;
       await db.del('tokenLibrary', t.id);
+      notifyLibrary();
       tokenImages.delete(t.id);
       for (const tk of stage.tokens) if (tk.imageRef === t.id) tk.imageRef = null;
       await afterTokenEdit();
@@ -2456,101 +2533,6 @@ function quickAddToken() {
   createTokenAt(stage.snapWorld(stage.screenToWorld({ x: stage.cssW / 2, y: stage.cssH / 2 })));
 }
 
-// ---------------------------------------------------------------- édition d'un modèle
-/** Modèle actuellement ouvert dans #tpl-props. Sert aussi de cible à l'import
- *  d'image : sans lui, #file-token affecterait l'image au token sélectionné. */
-let editingTpl = null;
-
-function setTplPropsOpen(open) {
-  $('#tpl-props').classList.toggle('hidden', !open);
-  if (!open) editingTpl = null;
-}
-
-function openTplProps(tpl) {
-  editingTpl = tpl;
-  // un seul panneau de propriétés à la fois
-  $('#token-props').classList.add('hidden');
-  $('#multi-props').classList.add('hidden');
-  $('#tplp-name').value = tpl.name || '';
-  $('#tplp-type').value = tpl.type === 'pj' || tpl.type === 'pnj' ? tpl.type : '';
-  $('#tplp-init').value = tpl.initiative ?? '';
-  $('#tplp-def').value = tpl.def ?? '';
-  $('#tplp-atk').value = atkText(tpl.atk);
-  $('#tplp-dm').value = tpl.dm ?? '';
-  markDmValidity($('#tplp-dm'));
-  $('#tplp-color').value = tpl.color || '#c0392b';
-  $('#tplp-size').value = tpl.sizeCells || 1;
-  $('#tplp-hpmax').value = tpl.hpMax ?? '';
-  $('#tplp-hpshare').value = tpl.hpShare || 'off';
-  setTplPropsOpen(true);
-  renderTplAppearance();
-  renderTplConditions();
-}
-
-/** Enregistre le modèle ouvert et rafraîchit sa puce : le nom et la couleur y
- *  sont visibles, la liste doit donc être redessinée.
- *
- *  Surtout, ne PAS passer par reloadAll() : il remplacerait le tableau templates
- *  par des objets neufs, et editingTpl devrait être réaffecté. Or les boutons
- *  d'apparence et d'états gardent une fermeture sur l'objet qu'ils ont reçu au
- *  rendu — après un échange, ils muteraient un orphelin et leurs clics seraient
- *  sans effet. editingTpl est l'élément même du tableau : le muter suffit. */
-async function persistTpl() {
-  if (!editingTpl) return;
-  await db.put('templates', editingTpl);
-  templates.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { numeric: true }));
-  renderTemplates();
-}
-const persistTplSoon = debounce(persistTpl, 200);
-
-function renderTplAppearance() {
-  renderAppearanceInto($('#tplp-lib-grid'), editingTpl, () => {
-    persistTpl().then(renderTplAppearance);
-  });
-}
-function renderTplConditions() {
-  renderConditionsInto($('#tplp-cond-presets'), $('#tplp-cond-list'), editingTpl, () => {
-    persistTpl().then(renderTplConditions);
-  });
-}
-
-function wireTplProps() {
-  const apply = debounce(() => {
-    if (!editingTpl) return;
-    editingTpl.name = $('#tplp-name').value.trim() || editingTpl.name;
-    editingTpl.type = ['pj', 'pnj'].includes($('#tplp-type').value) ? $('#tplp-type').value : null;
-    editingTpl.initiative = $('#tplp-init').value === '' ? null : Math.round(+$('#tplp-init').value);
-    editingTpl.def = $('#tplp-def').value === '' ? null : Math.round(+$('#tplp-def').value);
-    editingTpl.atk = $('#tplp-atk').value.trim() || null;
-    editingTpl.dm = $('#tplp-dm').value.trim() || null;
-    markDmValidity($('#tplp-dm'));
-    editingTpl.color = $('#tplp-color').value;
-    editingTpl.sizeCells = clamp(+$('#tplp-size').value || 1, 0.25, 8);
-    editingTpl.hpMax = Math.max(0, Math.round(+$('#tplp-hpmax').value || 0)) || null;
-    editingTpl.hpShare = $('#tplp-hpshare').value;
-    persistTplSoon();
-  }, 150);
-  ['#tplp-name', '#tplp-init', '#tplp-def', '#tplp-atk', '#tplp-dm', '#tplp-color', '#tplp-size', '#tplp-hpmax']
-    .forEach((sel) => $(sel).addEventListener('input', apply));
-  ['#tplp-type', '#tplp-hpshare'].forEach((sel) => $(sel).addEventListener('change', apply));
-
-  $('#tplp-appear-disc').addEventListener('click', () => {
-    if (!editingTpl) return;
-    editingTpl.imageRef = null;
-    persistTpl().then(renderTplAppearance);
-  });
-  $('#tplp-import').addEventListener('click', () => $('#file-token').click());
-  $('#tplp-close').addEventListener('click', () => setTplPropsOpen(false));
-  $('#tplp-delete').addEventListener('click', async () => {
-    if (!editingTpl) return;
-    const { id, name } = editingTpl;
-    if (!(await askConfirm(tr('templates.confirmDelete', { name })))) return;
-    setTplPropsOpen(false);
-    await db.del('templates', id);
-    await reloadAll();
-  });
-}
-
 // ---------------------------------------------------------------- modèles de créature
 function renderTemplates() {
   const host = $('#template-list');
@@ -2562,36 +2544,22 @@ function renderTemplates() {
       ? el('img', { class: 'tpl-sw', src: thumbUrls.get(tpl.imageRef), alt: '' })
       : el('span', { class: 'tpl-sw' });
     if (!tpl.imageRef) sw.style.background = tpl.color || '#c0392b';
-    // ✎ plutôt qu'un double-clic : un clic simple pose déjà un token, un
-    // double-clic en poserait donc deux avant d'ouvrir le panneau.
+    // ✎ : le modèle s'édite dans l'atelier de tokens (fenêtre séparée)
     const ed = el('button', { class: 'tpl-edit', text: '✎', title: tr('templates.editTitle') });
-    ed.addEventListener('click', (e) => { e.stopPropagation(); openTplProps(tpl); });
+    ed.addEventListener('click', (e) => { e.stopPropagation(); openTokensWindow(tpl.id); });
     const x = el('button', { class: 'tpl-x', text: '✕', title: tr('templates.deleteTitle') });
     x.addEventListener('click', async (e) => {
       e.stopPropagation();
       if (await askConfirm(tr('templates.confirmDelete', { name: tpl.name }))) {
         await db.del('templates', tpl.id);
+        notifyLibrary();
         await reloadAll();
       }
     });
     chip.append(sw, el('span', { class: 'tpl-name', text: tpl.name }), ed, x);
     chip.addEventListener('click', () => {
       if (!stage.scene) return;
-      createTokenAt(stage.snapWorld(stage.screenToWorld({ x: stage.cssW / 2, y: stage.cssH / 2 })), {
-        label: tpl.name,
-        color: tpl.color,
-        type: tpl.type ?? null,
-        initiative: tpl.initiative ?? null,
-        def: tpl.def ?? null,
-        atk: tpl.atk ?? null,
-        dm: tpl.dm ?? null,
-        sizeCells: tpl.sizeCells || 1,
-        hpMax: tpl.hpMax || null,
-        hp: tpl.hpMax || null,
-        hpShare: tpl.hpShare || 'off',
-        conditions: [...(tpl.conditions || [])],
-        imageRef: tpl.imageRef || null,
-      });
+      createTokenAt(stage.snapWorld(stage.screenToWorld({ x: stage.cssW / 2, y: stage.cssH / 2 })), templateToToken(tpl));
     });
     host.append(chip);
   }
@@ -2617,8 +2585,145 @@ async function saveTokenAsTemplate() {
     conditions: Array.isArray(t.conditions) ? [...t.conditions] : [],
     imageRef: t.imageRef || null,
   });
+  notifyLibrary();
   await reloadAll();
   showHint(tr('templates.saved', { name }));
+}
+
+// ---------------------------------------------------------------- bibliothèque de tokens (atelier)
+// Tout ce qui relie la régie à l'atelier de tokens (tokens.html, fenêtre séparée) :
+// ouverture de l'atelier, fenêtre « Bibliothèque » pour poser des tokens, et
+// messages de synchro (voir library.js).
+
+/** Prévient l'atelier qu'un modèle ou une image a changé côté régie. */
+function notifyLibrary(extra = {}) {
+  bus.send({ t: MSG_LIBRARY, ...extra });
+}
+
+function wireLibrary() {
+  $('#btn-open-tokens').addEventListener('click', () => openTokensWindow());
+  $('#btn-library').addEventListener('click', openLibraryModal);
+  $('#lib-close').addEventListener('click', closeLibraryModal);
+  $('#lib-workshop').addEventListener('click', () => openTokensWindow());
+  $('#library-modal').addEventListener('click', (e) => { if (e.target.id === 'library-modal') closeLibraryModal(); });
+  ['#lib-search', '#lib-type', '#lib-tag'].forEach((sel) => $(sel).addEventListener('input', renderLibraryGrid));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#library-modal').classList.contains('hidden')) {
+      e.stopPropagation();
+      closeLibraryModal();
+    }
+  }, true);
+
+  // l'atelier signale sa présence ; on lui dit si une carte est ouverte
+  bus.on('wsPing', () => bus.send({ t: 'gmPong', hasScene: !!stage.scene }));
+
+  // l'atelier a modifié la bibliothèque : on recharge, en oubliant les images recadrées
+  bus.on(MSG_LIBRARY, async (m) => {
+    for (const id of [...(m.changedImages || []), ...(m.removedImages || [])]) {
+      tokenImages.get(id)?.close?.();
+      tokenImages.delete(id);
+      const url = thumbUrls.get(id);
+      if (url) { URL.revokeObjectURL(url); thumbUrls.delete(id); }
+    }
+    await reloadAll();
+    stage.invalidate();
+    renderTokenList();
+    if (!$('#library-modal').classList.contains('hidden')) renderLibraryGrid();
+  });
+
+  // l'atelier demande de poser des tokens sur la carte ouverte
+  bus.on(MSG_PLACE, async (m) => {
+    const raw = await db.get('templates', m.tplId);
+    const count = clamp(Math.round(m.count || 1), 1, 20);
+    const ok = !!(raw && stage.scene);
+    if (ok) await placeTemplate(normalizeTemplate(raw), count);
+    bus.send({ t: MSG_PLACED, tplId: m.tplId, count, ok });
+  });
+}
+
+function openLibraryModal() {
+  const tagSel = $('#lib-tag');
+  const prev = tagSel.value;
+  tagSel.innerHTML = '';
+  tagSel.append(el('option', { value: '', text: tr('ws.tagAll') }));
+  for (const g of allTags(templates)) tagSel.append(el('option', { value: g, text: g }));
+  tagSel.value = [...tagSel.options].some((o) => o.value === prev) ? prev : '';
+  $('#library-modal').classList.remove('hidden');
+  renderLibraryGrid();
+  $('#lib-search').focus();
+}
+
+function closeLibraryModal() {
+  $('#library-modal').classList.add('hidden');
+}
+
+function renderLibraryGrid() {
+  const host = $('#lib-grid');
+  host.innerHTML = '';
+  const list = templates.map(normalizeTemplate)
+    .filter((x) => matchesTemplate(x, $('#lib-search').value, $('#lib-type').value, $('#lib-tag').value));
+  for (const tpl of list) {
+    const card = el('button', { class: 'ws-card', title: tr('templates.placeTitle', { name: tpl.name }) });
+    const url = tpl.imageRef && thumbUrls.get(tpl.imageRef);
+    const sw = url ? el('img', { class: 'ws-card-img', src: url, alt: '' }) : el('span', { class: 'ws-card-img' });
+    sw.style.borderColor = tpl.color;
+    if (!url) sw.style.background = tpl.color;
+    const bits = [tpl.type?.toUpperCase(), tpl.hpMax ? `${tr('ws.hpShort')} ${tpl.hpMax}` : null, tpl.def != null ? `DEF ${tpl.def}` : null];
+    card.append(sw,
+      el('span', { class: 'ws-card-name', text: tpl.name }),
+      el('span', { class: 'ws-card-stats', text: bits.filter(Boolean).join(' · ') }));
+    card.addEventListener('click', async () => {
+      const n = clamp(Math.round(+$('#lib-count').value || 1), 1, 20);
+      if (await placeTemplate(tpl, n)) showHint(tr('ws.placed', { n, name: tpl.name }));
+    });
+    host.append(card);
+  }
+  if (!list.length) {
+    host.append(el('p', { class: 'tl-empty', text: templates.length ? tr('ws.noMatch') : tr('lib.empty') }));
+  }
+}
+
+/** Pose `count` tokens d'un modèle autour du centre de la vue, en petit carré,
+ *  numérotés à la suite de ceux qui portent déjà ce nom (« Gobelin 3 », …). */
+async function placeTemplate(tpl, count = 1) {
+  if (!stage.scene) { showHint(tr('lib.noScene')); return false; }
+  const base = templateToToken(tpl);
+  const center = stage.snapWorld(stage.screenToWorld({ x: stage.cssW / 2, y: stage.cssH / 2 }));
+  const step = (stage.scene.grid?.cellPx || 70) * (base.sizeCells || 1);
+  const cols = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / cols);
+
+  const name = tpl.name || '';
+  const re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: (\\d+))?$`);
+  let last = 0;
+  for (const t of stage.tokens) {
+    const mm = name && re.exec(t.label || '');
+    if (mm) last = Math.max(last, mm[1] ? +mm[1] : 1);
+  }
+  const numbered = name && (count > 1 || last > 0);
+
+  const ids = [];
+  for (let i = 0; i < count; i++) {
+    const cx = (i % cols) - (cols - 1) / 2;
+    const cy = Math.floor(i / cols) - (rows - 1) / 2;
+    const t = {
+      visibleToPlayers: true,
+      ...base,
+      label: numbered ? `${name} ${last + i + 1}` : name,
+      conditions: [...base.conditions],
+      id: uid('t'),
+      pos: stage.snapWorld({ x: center.x + cx * step, y: center.y + cy * step }),
+    };
+    if (!(t.hpMax > 0)) { t.hpMax = null; t.hp = null; }
+    if (!t.conditions.length) delete t.conditions;
+    stage.tokens.push(t);
+    ids.push(t.id);
+  }
+  stage.setSelection(ids);
+  applySelectionUI();
+  setTool('move');
+  await afterTokenEdit();
+  return true;
 }
 
 // ---------------------------------------------------------------- clavier
