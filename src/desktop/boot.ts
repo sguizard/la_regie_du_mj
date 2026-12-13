@@ -5,7 +5,7 @@
 
 import { isTauri } from '@tauri-apps/api/core';
 import { createTauriTransport, type SyncTransport } from './transport';
-import { patchWindowOpen } from './windows';
+import { listenNavigate, patchWindowOpen } from './windows';
 import { patchFullscreen } from './fullscreen';
 
 declare global {
@@ -18,6 +18,7 @@ declare global {
 if (isTauri()) {
   window.__MJ_TRANSPORT__ = createTauriTransport;
   patchWindowOpen();
+  listenNavigate();
   patchFullscreen();
   document.documentElement.classList.add('is-desktop');
 }

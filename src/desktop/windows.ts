@@ -9,17 +9,28 @@
 // Ajouter une fenêtre = une entrée dans KNOWN_WINDOWS + son label dans
 // src-tauri/capabilities/default.json.
 
-import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { emitTo } from '@tauri-apps/api/event';
+import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow';
+
+/** Événement reçu par une fenêtre déjà ouverte pour charger une autre URL (voir boot.ts). */
+export const NAVIGATE_EVENT = 'mj-navigate';
 
 interface WindowSpec {
   label: string;
   /** Reconnaît l'URL passée à window.open (résolue sur location.href). */
   matches(url: URL): boolean;
   /** URL chargée dans la fenêtre native (relative à la racine de l'app). */
-  url: string;
+  urlFor(requested: URL): string;
+  /** Recharger une fenêtre déjà ouverte si l'URL demandée porte des paramètres. */
+  reloadWithParams?: boolean;
   title: string;
   width: number;
   height: number;
+}
+
+/** Écoute, dans une fenêtre secondaire, les demandes de rechargement avec une autre URL. */
+export function listenNavigate(): void {
+  void getCurrentWebviewWindow().listen<string>(NAVIGATE_EVENT, (e) => location.assign(e.payload));
 }
 
 const pageIs = (url: URL, page: string) => url.pathname.replace(/^.*\//, '') === page;
@@ -28,7 +39,7 @@ export const KNOWN_WINDOWS: WindowSpec[] = [
   {
     label: 'player',
     matches: (u) => u.searchParams.get('view') === 'player',
-    url: 'index.html?view=player',
+    urlFor: () => 'index.html?view=player',
     title: 'La Régie du MJ — Joueurs',
     width: 1280,
     height: 800,
@@ -37,7 +48,10 @@ export const KNOWN_WINDOWS: WindowSpec[] = [
     // Atelier de tokens (fil « outil séparé de création de tokens »).
     label: 'tokens',
     matches: (u) => pageIs(u, 'tokens.html'),
-    url: 'tokens.html',
+    // ?tpl=<id> ouvre directement un modèle : on le transmet, et on recharge
+    // la fenêtre si elle est déjà ouverte.
+    urlFor: (u) => `tokens.html${u.search}`,
+    reloadWithParams: true,
     title: 'La Régie du MJ — Atelier de tokens',
     width: 1100,
     height: 800,
@@ -67,16 +81,20 @@ class NativeWindow implements WindowHandle {
     void this.win?.close();
   }
 
-  async show(): Promise<void> {
+  async show(requested: URL): Promise<void> {
+    const url = this.spec.urlFor(requested);
     // Peut exister déjà (ex. rechargement de la régie, fenêtre restée ouverte).
     const existing = await WebviewWindow.getByLabel(this.spec.label);
     if (existing) {
       this.track(existing);
+      if (this.spec.reloadWithParams && requested.search) {
+        await emitTo(this.spec.label, NAVIGATE_EVENT, url);
+      }
       await existing.unminimize();
       await existing.setFocus();
       return;
     }
-    const { label, url, title, width, height } = this.spec;
+    const { label, title, width, height } = this.spec;
     const w = new WebviewWindow(label, { url, title, width, height, minWidth: 480, minHeight: 320 });
     void w.once('tauri://error', (e) => {
       this.open = false;
@@ -99,21 +117,24 @@ class NativeWindow implements WindowHandle {
 
 const handles = new Map<string, NativeWindow>();
 
-export function openNativeWindow(spec: WindowSpec): WindowHandle {
+export function openNativeWindow(spec: WindowSpec, requested: URL): WindowHandle {
   let h = handles.get(spec.label);
   if (!h) handles.set(spec.label, (h = new NativeWindow(spec)));
-  void h.show();
+  void h.show(requested);
   return h;
 }
 
-/** Intercepte window.open pour les URL de KNOWN_WINDOWS. */
+/**
+ * Intercepte window.open pour les URL de KNOWN_WINDOWS. Le 3ᵉ argument
+ * (« popup,width=… ») est ignoré : la taille vient de KNOWN_WINDOWS.
+ */
 export function patchWindowOpen(): void {
   const native = window.open.bind(window);
   window.open = ((url?: string | URL, target?: string, features?: string) => {
     if (url !== undefined) {
       const resolved = new URL(String(url), location.href);
       const spec = KNOWN_WINDOWS.find((s) => s.matches(resolved));
-      if (spec) return openNativeWindow(spec) as unknown as Window;
+      if (spec) return openNativeWindow(spec, resolved) as unknown as Window;
     }
     return native(url, target, features);
   }) as typeof window.open;
