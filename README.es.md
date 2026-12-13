@@ -321,8 +321,16 @@ js/
   backup.js     exportación / importación JSON de toda la campaña
   stage.js      cámara pan/zoom + renderizado de imagen / rejilla / tokens / niebla
   fog.js        máscara de niebla (pincel, goma, deshacer)
-  gm.js         pantalla de la consola
+  gm.js         pantalla de la consola: punto de entrada (initGM)
+  gm/           pantalla de la consola, un módulo por zona: state (estado compartido S),
+                scene (escena abierta, guardado, difusión), topbar, sidebar, toolbar,
+                combat, fog (niebla + Ctrl+Z), tokens, token-list, canvas, templates,
+                notes, panels, keyboard, ui (diálogos, burbuja de ayuda)
+  model/        lógica pura, sin DOM, tipada con JSDoc: types, combat, tokens,
+                scenes, fog-history, undo
   player.js     pantalla de la vista de jugadores
+tests/          pruebas del modelo de datos (node --test tests/*.test.js)
+jsconfig.json   comprobación de tipos sin compilación: tsc -p jsconfig.json
 ```
 
 Añade `?debug` a la URL para exponer el estado interno en `window.__mj`.

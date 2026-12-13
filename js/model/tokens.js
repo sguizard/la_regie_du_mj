@@ -110,7 +110,8 @@ export function applyTokenMoves(tokens, moves) {
  */
 export function removeTokens(tokens, ids) {
   const set = new Set(ids);
-  const kept = [], removed = [];
+  /** @type {Token[]} */ const kept = [];
+  /** @type {Token[]} */ const removed = [];
   for (const t of tokens) (set.has(t.id) ? removed : kept).push(t);
   return [kept, removed.map((t) => structuredClone(t))];
 }

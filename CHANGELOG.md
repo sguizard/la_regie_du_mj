@@ -2,6 +2,26 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [Non publié]
+
+### Modifié
+- **Le code de la régie est découpé en modules** : l'ancien `js/gm.js` (2 700 lignes,
+  état global) devient un point d'entrée et 15 modules `js/gm/*.js` (scène, combat,
+  brouillard, tokens…), avec l'état partagé dans un seul objet. La logique sans
+  interface (initiative, tokens, cartes, annulation) vit dans `js/model/`, typée en
+  JSDoc et couverte par des tests (`node --test tests/*.test.js`). Aucun changement
+  visible : c'est la première étape du portage.
+- **Annulation du brouillard bien plus légère en mémoire** : chaque coup de pinceau ne
+  garde plus une copie du masque entier (jusqu'à ~190 Mo pour 12 annulations sur une
+  grande carte) mais seulement la zone touchée. Deux traits : ~90 Ko au lieu de 7,7 Mo
+  dans l'essai réalisé.
+- **Déplacer un token coûte moins cher à synchroniser** : pendant le glisser, la vue
+  joueurs ne reçoit plus la liste complète des tokens toutes les 60 ms, seulement les
+  positions de ceux qui bougent ; l'état complet part au relâché.
+
+### Corrigé
+- **Dupliquer une carte perdait son cadre de vue joueurs** : la copie le conserve.
+
 ## [1.4.1] - 2026-12-04
 
 ### Ajouté

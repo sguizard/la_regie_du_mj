@@ -3,6 +3,10 @@
 // Le masque est un canvas hors-écran, résolution plafonnée.
 // Zones OPAQUES (peintes en blanc) = révélées.
 // Zones TRANSPARENTES = cachées.
+// @ts-check
+
+/** @typedef {import('./model/types.js').Point} Point */
+/** @typedef {import('./model/fog-history.js').PxRect} PxRect */
 
 import { FogHistory, clampRect, strokeBounds, unionRect, rgbaToAlpha, alphaToRgba } from './model/fog-history.js';
 
@@ -20,11 +24,13 @@ export class FogMask {
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.w;
     this.canvas.height = this.h;
-    this.ctx = this.canvas.getContext('2d');
+    this.ctx = /** @type {CanvasRenderingContext2D} */ (this.canvas.getContext('2d'));
     this.ctx.lineCap = 'round';
     this.ctx.lineJoin = 'round';
     this._history = new FogHistory();
+    /** @type {HTMLCanvasElement | null} */
     this._before = null;   // copie du masque au début de l'action en cours (allouée au besoin)
+    /** @type {PxRect | null} */
     this._dirty = null;    // rectangle touché par l'action en cours, px du masque
     this._editing = false;
     // état initial : tout caché (canvas transparent)
@@ -54,11 +60,12 @@ export class FogMask {
     this._dirty = null;
     if (!r || !this._before) return;
     try {
-      const img = this._before.getContext('2d').getImageData(r.x, r.y, r.w, r.h);
+      const img = /** @type {CanvasRenderingContext2D} */ (this._before.getContext('2d')).getImageData(r.x, r.y, r.w, r.h);
       this._history.push({ ...r, alpha: rgbaToAlpha(img.data) });
     } catch { /* getImageData peut échouer sur de très grands canvas — on renonce à l'undo */ }
   }
 
+  /** @param {PxRect} rect */
   _touch(rect) { if (this._editing) this._dirty = unionRect(this._dirty, rect); }
 
   get canUndo() { return this._editing ? !!this._dirty || this._history.size > 0 : this._history.size > 0; }
@@ -78,7 +85,8 @@ export class FogMask {
 
   clearUndo() { this._history.clear(); this._editing = false; this._dirty = null; }
 
-  /** Peint un segment de pinceau en coordonnées MONDE. mode: 'reveal' | 'hide'. */
+  /** Peint un segment de pinceau en coordonnées MONDE.
+   *  @param {Point} fromWorld @param {Point} toWorld @param {number} worldRadius @param {'reveal' | 'hide'} mode */
   strokeSeg(fromWorld, toWorld, worldRadius, mode) {
     const c = this.ctx;
     const s = this.scale;
@@ -110,10 +118,12 @@ export class FogMask {
     this.ctx.clearRect(0, 0, this.w, this.h);
   }
 
+  /** @returns {Promise<Blob | null>} */
   toBlob() {
     return new Promise((res) => this.canvas.toBlob(res, 'image/png'));
   }
 
+  /** @param {Blob | null} blob */
   async loadBlob(blob) {
     this.hideAll();
     this.clearUndo(); // charger une scène = historique d'annulation remis à zéro
