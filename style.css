@@ -819,6 +819,7 @@ a.btn { display: inline-block; text-decoration: none; }
 .cw-row.tl-pnj { border-left: 3px solid #3d63a8; }
 .cw-row.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: rgba(201,162,60,.18); }
 .cw-row.current .cw-label { font-weight: 700; color: var(--accent); }
+.cw-row.sel { outline: 2px solid #5b8def; outline-offset: -1px; }
 .cw-row.downed { opacity: .5; }
 .cw-row.downed .cw-label { text-decoration: line-through; }
 .cw-init { width: 4.2em; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }

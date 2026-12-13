@@ -9,7 +9,7 @@ import * as db from '../db.js';
 import { S } from './state.js';
 import { askPrompt, askConfirm } from './ui.js';
 import { persistCurrentScene, broadcastTokens, thumbUrls, tokenImages, reloadAll } from './scene.js';
-import { refreshCombatAfterTokenChange } from './combat.js';
+import { refreshCombatAfterTokenChange, broadcastCombatWindow } from './combat.js';
 import { pushDeletedTokens } from './fog.js';
 import { markDmValidity, sortedTokens, tokenListRow } from './token-list.js';
 import { notifyLibrary } from './templates.js';
@@ -59,6 +59,7 @@ export function applySelectionUI() {
     if (n === 0) $('#token-props').classList.add('hidden');
   }
   renderTokenList();
+  broadcastCombatWindow();
 }
 
 /** Duplique le(s) token(s) sélectionné(s), décalé(s) d'une case, et sélectionne les copies. */
