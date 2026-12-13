@@ -317,11 +317,22 @@ js/
   backup.js     export / import JSON de toute la campagne
   stage.js      caméra pan/zoom + rendu image / grille / tokens / brouillard
   fog.js        masque de brouillard (pinceau, gomme, annulation)
-  gm.js         écran régie
+  gm.js         écran régie : point d'entrée (initGM)
+  gm/           écran régie, un module par zone : state (état partagé S), scene
+                (scène ouverte, sauvegarde, diffusion), topbar, sidebar, toolbar,
+                combat, fog (brouillard + Ctrl+Z), tokens, token-list, canvas,
+                templates, notes, panels, keyboard, ui (dialogues, bulle d'aide)
+  model/        logique pure, sans DOM, typée en JSDoc : types, combat, tokens,
+                scenes, fog-history, undo
   player.js     écran vue joueurs
+tests/          tests du modèle de données (node --test tests/*.test.js)
+jsconfig.json   vérification de types sans build : tsc -p jsconfig.json
 ```
 
 Ajoute `?debug` à l'URL pour exposer l'état interne sur `window.__mj`.
+
+Aucune dépendance ni étape de build : les tests utilisent le lanceur intégré à
+Node.js (≥ 20), et `tsc` (TypeScript) vérifie les fichiers marqués `// @ts-check`.
 
 ## Licence
 

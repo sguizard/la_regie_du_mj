@@ -6,6 +6,7 @@ import * as db from './db.js';
 import { Bus } from './sync.js';
 import { Stage } from './stage.js';
 import { t as tr } from './i18n.js';
+import { applyTokenMoves } from './model/tokens.js';
 
 let stage, bus;
 let currentSceneId = null;
@@ -26,6 +27,10 @@ export async function initPlayer() {
   bus.on('grid', (m) => live(m, 'grid', () => stage.setGrid(m.grid)));
   bus.on('frame', (m) => live(m, 'frame', () => stage.setPlayerFrame(m.frame)));
   bus.on('tokens', (m) => live(m, 'tokens', () => { stage.setTokens(m.tokens); renderPlayerInit(); }));
+  // glisser en cours côté régie : positions seules, sans recopier tous les tokens
+  bus.on('tokenMoves', (m) => live(m, 'tokens', () => {
+    if (applyTokenMoves(stage.tokens, m.moves || [])) stage.invalidate();
+  }));
   bus.on('initiative', (m) => live(m, 'initiative', () => {
     initState = { on: !!m.on, turnId: m.turnId ?? null, round: m.round || 1 };
     stage.setTurn(m.on ? m.turnId : null);

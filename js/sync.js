@@ -6,6 +6,7 @@
 //   { t:'present', sceneId }                 changer la scène affichée
 //   { t:'grid',    sceneId, grid }           réglages de grille
 //   { t:'tokens',  sceneId, tokens }         positions / propriétés des tokens
+//   { t:'tokenMoves', sceneId, moves:[{id,x,y}] }  positions seules, pendant un glisser
 //   { t:'fogStroke', sceneId, seg, radius, mode }  segment de pinceau (temps réel)
 //   { t:'fog',     sceneId, blob }           masque complet (autoritatif, au relâché)
 //   { t:'clear' }                            base vidée
