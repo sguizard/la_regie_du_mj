@@ -1,0 +1,19 @@
+[package]
+name = "regie-store"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Stockage d'une campagne de La Régie du MJ dans un dossier sur disque (SQLite + images)"
+
+[dependencies]
+base64 = "0.23"
+flate2 = "1.1"
+png = "0.18"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -13,3 +13,6 @@ Thumbs.db
 /*.spec
 /la-regie-du-mj/
 /la-regie-du-mj-*.zip
+
+# Rust
+target/
