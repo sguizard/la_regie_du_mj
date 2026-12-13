@@ -21,6 +21,7 @@ import * as db from './db.js';
 import { t as tr } from './i18n.js';
 import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
+import { computeSheet } from './model/cof1-sheet.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -46,6 +47,11 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     profile: '',      // profil
     raceId: null,     // id de race / profil du pack de règles COF1 (listes déroulantes)
     profilId: null,
+    armorDef: null,   // COF1 + pack : bonus de DEF d'armure / bouclier / divers,
+    shieldDef: null,  // total des jets de Dé de vie des niveaux 2+ (bouton Calculer)
+    defMisc: null,
+    hpRolls: null,
+    forced: {},       // COF1 + pack : champs calculés saisis à la main ({ def: true }…)
     level: 1,
     chars: {},        // { AGI: 2, … } — modificateur (COF2) ou valeur (COF1)
     init: null,
@@ -74,6 +80,7 @@ export function normalizeSheet(raw) {
   const s = { ...base, ...(raw || {}) };
   if (!s.id) s.id = base.id;
   s.chars = { ...(raw?.chars || {}) };
+  s.forced = { ...(raw?.forced || {}) };
   s.voies = (Array.isArray(raw?.voies) ? raw.voies : []).map((v) => ({
     name: v?.name || '',
     rank: Math.max(0, Math.min(VOIE_RANKS, Math.round(+v?.rank || 0))),
@@ -131,7 +138,12 @@ async function saveSheet(s) {
   s.updatedAt = Date.now();
   await db.put('sheets', s);
 }
-const saveEditingSoon = debounce(() => editing && saveSheet(editing), 250);
+const saveDebounced = debounce(() => editing && saveSheet(editing), 250);
+/** Toute modification de la fiche ouverte : recalcul COF1 puis enregistrement différé. */
+function saveEditingSoon() {
+  autoCalc();
+  saveDebounced();
+}
 
 /**
  * @param {object} c
@@ -335,8 +347,10 @@ function field(key, { label, num = false, wide = false, ph = '', maxlength } = {
   });
   inp.addEventListener('input', () => {
     s[key] = num ? (inp.value === '' ? null : Math.round(+inp.value)) : inp.value;
+    markForced(key, inp);
     onSheetEdited(LINK.some(([, sk]) => sk === key));
   });
+  decorateCalc(key, inp);
   return el('label', { class: 'ctl' + (wide ? ' sh-wide' : '') }, [el('span', { text: label }), inp]);
 }
 
@@ -367,9 +381,99 @@ function packSelect(key, idKey, list, label) {
     s[key] = it ? (it.nom || it.id) : '';
     onSheetEdited(false);
     renderListSoon();
+    renderEditor();
   });
   return el('label', { class: 'ctl' }, [el('span', { text: label }), sel]);
 }
+
+// ---------------------------------------------------------------- calcul automatique COF1
+// Avec un pack chargé, une race et un profil : Init., DEF, PV max et attaques se
+// recalculent à chaque saisie. Taper une autre valeur dans un de ces champs la
+// « force » (bonus de sort, décision du MJ…) ; le vider rend la main au calcul.
+const CALC_KEYS = ['init', 'def', 'hpMax', 'atkContact', 'atkDistance', 'atkMagic'];
+let lastCalc = null;   // { id, result } du dernier calcul de la fiche ouverte
+
+function calcActive(s = editing) {
+  return !!(s && s.edition === 'cof1' && s.raceId && s.profilId && getPack());
+}
+
+/** Recalcule la fiche ouverte et met à jour les champs non forcés (et les tokens liés). */
+function autoCalc() {
+  const s = editing;
+  if (!calcActive(s)) { lastCalc = null; return; }
+  const r = computeSheet(getPack(), s);
+  lastCalc = r ? { id: s.id, result: r } : null;
+  if (!r) return;
+  const hadFullHp = s.hp == null || s.hp === s.hpMax;
+  let linked = false;
+  for (const k of CALC_KEYS) {
+    if (s.forced?.[k] || s[k] === r.values[k]) continue;
+    s[k] = r.values[k];
+    if (LINK.some(([, sk]) => sk === k)) linked = true;
+  }
+  if (hadFullHp && s.hp !== s.hpMax) { s.hp = s.hpMax; linked = true; }
+  const host = $('#sheets-editor');
+  for (const k of [...CALC_KEYS, 'hp']) {
+    const inp = host?.querySelector(`[data-field="${k}"]`);
+    if (inp && document.activeElement !== inp) inp.value = s[k] ?? '';
+  }
+  const rep = host?.querySelector('.sh-calc-report');
+  if (rep) rep.textContent = calcReportText(r);
+  if (linked && ctx) {
+    let changed = false;
+    for (const t of ctx.getTokens()) if (t.sheetId === s.id && applySheetToToken(s, t)) changed = true;
+    if (changed) ctx.onTokensChanged();
+    renderListSoon();
+  }
+}
+
+/** Saisie dans un champ calculé : forcé s'il est rempli, rendu au calcul s'il est vidé. */
+function markForced(key, inp) {
+  if (!CALC_KEYS.includes(key) || !calcActive()) return;
+  const s = editing;
+  s.forced = s.forced || {};
+  if (inp.value === '') delete s.forced[key];
+  else s.forced[key] = true;
+  decorateCalc(key, inp);
+}
+
+function decorateCalc(key, inp) {
+  if (!CALC_KEYS.includes(key)) return;
+  const on = calcActive();
+  const forced = on && !!editing.forced?.[key];
+  inp.classList.toggle('sh-auto', on && !forced);
+  inp.classList.toggle('sh-forced', forced);
+  inp.title = !on ? '' : forced ? tr('sheets.calcForced') : tr('sheets.calcAuto');
+}
+
+function calcReportText(r) {
+  const notes = [tr('sheets.calcDone', {
+    hp: `${r.detail.pv.deVie1} (d${r.detail.deVie}) + ${r.detail.pv.jets} + ${r.detail.pv.bonusCon} CON + ${r.detail.pv.effets}`,
+    def: `10 ${fmt(r.detail.def.modDex)} DEX + ${r.detail.def.armure} + ${r.detail.def.bouclier} + ${r.detail.def.divers} + ${r.detail.def.effets}`,
+  })];
+  if (r.caracsManquantes.length) notes.push(tr('sheets.calcMissingChars', { list: r.caracsManquantes.join(', ') }));
+  if (r.jetsManquants) notes.push(tr('sheets.calcMissingRolls'));
+  if (r.voiesInconnues.length) notes.push(tr('sheets.calcUnknownVoies', { list: r.voiesInconnues.join(', ') }));
+  return notes.join('\n');
+}
+
+/** COF1 + pack : saisies utiles au calcul et compte rendu. */
+function rulesCalcBlock() {
+  const s = editing;
+  const active = calcActive(s);
+  return el('div', { class: 'sh-calc' }, [
+    el('div', { class: 'sh-grid' }, [
+      field('armorDef', { label: tr('sheets.armorDef'), num: true, ph: '+5' }),
+      field('shieldDef', { label: tr('sheets.shieldDef'), num: true, ph: '+2' }),
+      field('defMisc', { label: tr('sheets.defMisc'), num: true }),
+      field('hpRolls', { label: tr('sheets.hpRolls'), num: true }),
+    ]),
+    el('p', { class: 'sh-hint sh-calc-report', text: active
+      ? (lastCalc?.id === s.id ? calcReportText(lastCalc.result) : '')
+      : tr('sheets.calcNeedRace') }),
+  ]);
+}
+const fmt = (v) => (v >= 0 ? '+ ' + v : '− ' + -v);
 
 /** Paire courant / max (PV, PC, DR, PM). */
 function pool(cur, max, label, title) {
@@ -378,9 +482,11 @@ function pool(cur, max, label, title) {
     const inp = el('input', { type: 'number', step: '1', min: '0', value: s[key] ?? '', 'data-field': key });
     inp.addEventListener('input', () => {
       s[key] = inp.value === '' ? null : Math.max(0, Math.round(+inp.value));
+      markForced(key, inp);
       if (key === max && s[cur] == null && s[max] != null) s[cur] = s[max];
       onSheetEdited(key === 'hp' || key === 'hpMax');
     });
+    decorateCalc(key, inp);
     return inp;
   };
   return el('div', { class: 'ctl sh-pool', title }, [
@@ -430,6 +536,7 @@ function renderEditor({ keepFocus = false } = {}) {
   }
   const s = editing;
   const ed = EDITIONS[s.edition] || EDITIONS[DEFAULT_EDITION];
+  autoCalc(); // valeurs calculées à jour avant de construire les champs
 
   // --- identité
   const edSel = el('select', { 'data-field': 'edition' });
@@ -483,6 +590,7 @@ function renderEditor({ keepFocus = false } = {}) {
     ]),
     el('p', { class: 'sh-hint', text: tr('sheets.linkHint') }),
   );
+  if (s.edition === 'cof1' && getPack()) host.append(rulesCalcBlock());
 
   // --- armes
   const weapons = el('div', { class: 'sh-rows' });
