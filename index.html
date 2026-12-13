@@ -21,6 +21,7 @@
         <button id="btn-open-player" class="btn" data-i18n="topbar.openPlayer">Ouvrir la vue joueurs</button>
         <span id="player-status" class="pill pill-off" data-i18n="topbar.playerClosed">Vue joueurs : fermée</span>
         <button id="btn-open-tokens" class="btn" data-i18n="topbar.openTokens" data-i18n-title="topbar.openTokensTitle">🛠 Atelier</button>
+        <button id="btn-sheets" class="btn" data-i18n="sheets.button" data-i18n-title="sheets.buttonTitle">📜 Fiches PJ</button>
         <button id="btn-fit" class="btn" data-i18n="topbar.fit" data-i18n-title="topbar.fitTitle">Ajuster</button>
         <button id="btn-fullscreen" class="btn" data-i18n-title="topbar.fullscreenTitle">⛶</button>
         <span id="storage-usage" class="storage-usage" data-i18n-title="topbar.storageTitle"></span>
@@ -158,6 +159,12 @@
             <label class="ctl"><span data-i18n="props.size">Taille</span> <input id="tp-size" type="number" min="0.25" max="6" step="0.25"></label>
           </div>
           <label class="ctl ctl-check"><input id="tp-visible" type="checkbox"> <span data-i18n="props.visible">Visible par les joueurs</span></label>
+          <label class="ctl"><span data-i18n="sheets.linkLabel">Fiche PJ</span>
+            <span class="tp-sheet-row">
+              <select id="tp-sheet"></select>
+              <button id="tp-sheet-open" class="btn btn-small" data-i18n-title="sheets.openTitle">📜</button>
+            </span>
+          </label>
 
           <p class="floaty-sub" data-i18n="props.appearance">Apparence</p>
           <div class="tp-appearance">
@@ -251,6 +258,19 @@
           <button id="init-next" class="init-nav" data-i18n-title="combat.next">▶</button>
           <button id="init-players" class="init-toggle" data-i18n-title="combat.showPlayers">👁</button>
           <button id="init-close" class="init-close" data-i18n-title="combat.close">✕</button>
+        </div>
+
+        <!-- Fiches de personnage (Chroniques Oubliées) -->
+        <div id="sheets-panel" class="floaty hidden">
+          <h3 data-i18n="sheets.title">Fiches de personnage</h3>
+          <div class="sh-layout">
+            <div class="sh-side">
+              <button id="sheets-new" class="btn btn-small btn-block" data-i18n="sheets.new">+ Nouvelle fiche</button>
+              <div id="sheets-list" class="sh-list"></div>
+            </div>
+            <div id="sheets-editor" class="sh-editor"></div>
+          </div>
+          <button id="sheets-close" class="btn btn-small btn-block" data-i18n="props.close">Fermer</button>
         </div>
 
         <div id="hint" class="hint"></div>

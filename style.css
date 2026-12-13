@@ -637,3 +637,55 @@ a.btn { display: inline-block; text-decoration: none; }
 .ws-row .ctl-check input { width: auto; }
 #ws-bg { width: 44px; height: 28px; padding: 0 2px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; }
 .pill { white-space: nowrap; }
+/* ---------- Fiches de personnage ---------- */
+#sheets-panel { top: 60px; left: 50%; right: auto; transform: translateX(-50%); width: min(820px, calc(100% - 24px)); z-index: 8; background: var(--bg-elev); }
+#btn-sheets.active { border-color: var(--accent); color: var(--accent); }
+.sh-layout { display: grid; grid-template-columns: 180px 1fr; gap: 12px; min-height: 0; }
+.sh-side { display: flex; flex-direction: column; gap: 6px; }
+.sh-list { display: flex; flex-direction: column; gap: 3px; }
+.sh-item {
+  appearance: none; text-align: left; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px;
+  display: grid; grid-template-columns: 1fr auto; gap: 0 6px;
+}
+.sh-item:hover { border-color: var(--accent-2); }
+.sh-item.sel { border-color: var(--accent); background: var(--bg-elev-2); }
+.sh-item-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-item-onmap { color: var(--accent); font-size: 12px; }
+.sh-item-sub { grid-column: 1 / -1; font-size: 11px; color: var(--text-dim); }
+.sh-editor { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sh-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; }
+.sh-grid .sh-wide { grid-column: span 2; }
+.sh-editor .ctl input, .sh-editor .ctl select, .sh-editor textarea, .tp-sheet-row select,
+.sh-weapon input, .sh-voie input[type="text"], .sh-char input {
+  background: var(--bg); border: 1px solid var(--border); color: var(--text);
+  border-radius: 5px; padding: 4px 6px; font: inherit; min-width: 0; width: 100%;
+}
+.sh-editor textarea { resize: vertical; font-size: 13px; }
+.sh-chars { display: grid; gap: 6px; }
+.sh-char { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sh-char-lbl { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: .5px; }
+.sh-char input { text-align: center; font-weight: 600; }
+.sh-mod { font-size: 11px; color: var(--text-dim); min-height: 1em; }
+.sh-pools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sh-pool-row { display: flex; align-items: center; gap: 4px; }
+.sh-pool-row input { text-align: center; }
+.sh-hint { margin: 0; font-size: 11px; color: var(--text-dim); }
+.sh-rows { display: flex; flex-direction: column; gap: 4px; }
+.sh-weapon { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 4px; align-items: center; }
+.sh-voies { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.sh-voie { border: 1px solid var(--border); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.sh-voie-head { display: flex; gap: 4px; align-items: center; }
+.sh-voie-name { font-weight: 600; }
+.sh-ranks { display: flex; flex-direction: column; gap: 2px; }
+.sh-rank { display: grid; grid-template-columns: auto 12px 1fr; gap: 4px; align-items: center; opacity: .6; }
+.sh-rank.on { opacity: 1; }
+.sh-rank-n { font-size: 11px; color: var(--text-dim); text-align: center; }
+.sh-rank input[type="text"] { padding: 2px 5px; font-size: 12px; }
+.tp-sheet-row { display: flex; gap: 4px; }
+.tp-sheet-row select { flex: 1; }
+/* barre du haut plus chargée (Atelier, Fiches PJ) : les boutons passent à la ligne
+   sur un écran étroit plutôt que d'écraser le titre ou de sortir de l'écran */
+.topbar-left { flex: 0 0 auto; }
+.brand { white-space: nowrap; }
+.topbar-right { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }

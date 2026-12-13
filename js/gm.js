@@ -12,6 +12,7 @@ import {
   MSG_LIBRARY, MSG_PLACE, MSG_PLACED, openTokensWindow,
   normalizeTemplate, templateToToken, matchesTemplate, allTags,
 } from './library.js';
+import * as sheets from './sheets.js';
 
 let stage, bus;
 let decks = [];
@@ -129,6 +130,12 @@ export async function initGM() {
   wireWheelNumbers();
   wireCombat();
   wireLibrary();
+  await sheets.initSheets({
+    getTokens: () => (stage.scene ? stage.tokens : []),
+    onTokensChanged: refreshAfterSheetEdit,
+    askConfirm,
+  });
+  wireSheetLink();
   window.addEventListener('langchange', () => {
     applyI18n(document);
     updateBlackoutBtn();
@@ -279,6 +286,7 @@ async function toggleFullscreen() {
 async function wipeAll() {
   if (!(await askConfirm(tr('confirm.wipe')))) return;
   await db.clearAll();
+  await sheets.reloadSheets();
   for (const u of thumbUrls.values()) URL.revokeObjectURL(u);
   thumbUrls.clear(); tokenImages.clear();
   decks = []; scenes = []; tokenLib = []; templates = [];
@@ -439,6 +447,7 @@ async function importCampaign(file) {
   clearUndo();
 
   await reloadAll();
+  await sheets.reloadSheets();
   refreshStorage();
   showHint(tr('backup.done'));
 }
@@ -829,6 +838,8 @@ async function selectScene(id) {
 
   const image = await blobToBitmap(s.imageBlob);
   stage.setScene(s, image, { fit: true });
+  // les PV d'un PJ ont pu bouger sur une autre carte : sa fiche fait foi
+  const sheetSynced = sheets.syncSceneTokens(stage.tokens);
   if (stage.fog) await stage.fog.loadBlob(s.fogBlob || null);
   clearUndo();
   updateFogUndoBtn();
@@ -850,6 +861,7 @@ async function selectScene(id) {
   updateFrameGroupUI();
   renderTokenList();
   renderSidebar();
+  if (sheetSynced) await persistCurrentScene();
 }
 
 // ---------------------------------------------------------------- barre d'outils
@@ -1657,6 +1669,7 @@ function openTokenProps(t) {
   $('#tp-hp').value = t.hp ?? '';
   $('#tp-hpmax').value = t.hpMax ?? '';
   $('#tp-hpshare').value = t.hpShare || 'off';
+  renderSheetSelect(t);
   $('#token-props').classList.remove('hidden');
   renderAppearance();
   renderTokenConditions();
@@ -1716,6 +1729,8 @@ function toggleCondition(target, c, onChange) {
 
 // ---------------------------------------------------------------- liste des tokens (combat)
 async function afterTokenEdit() {
+  // un token lié à une fiche PJ y remonte ses PV / DEF / initiative / nom
+  if (sheets.pullFromTokens(stage.tokens)) refreshOpenTokenProps();
   stage.invalidate();
   renderTokenList();
   refreshCombatAfterTokenChange();
@@ -1728,6 +1743,65 @@ function setTokenHp(t, value) {
   t.hp = Math.max(0, Math.round(value || 0));
   if (stage.selectedTokenId === t.id) $('#tp-hp').value = t.hp;
   afterTokenEdit();
+}
+
+// ---------------------------------------------------------------- fiches PJ
+/** Une fiche a été modifiée et a réécrit des tokens de la scène : même chose
+ *  qu'afterTokenEdit, sans remonter vers la fiche (elle vient de faire foi). */
+async function refreshAfterSheetEdit() {
+  stage.invalidate();
+  renderTokenList();
+  refreshCombatAfterTokenChange();
+  refreshOpenTokenProps();
+  await persistCurrentScene();
+  broadcastTokens();
+}
+
+/** Rafraîchit les champs partagés du panneau du token, s'il est ouvert. */
+function refreshOpenTokenProps() {
+  if ($('#token-props').classList.contains('hidden')) return;
+  const t = stage.tokens.find((x) => x.id === stage.selectedTokenId);
+  if (!t) return;
+  const set = (sel, v) => { if (document.activeElement !== $(sel)) $(sel).value = v; };
+  set('#tp-label', t.label || '');
+  set('#tp-type', t.type === 'pj' || t.type === 'pnj' ? t.type : '');
+  set('#tp-init', t.initiative ?? '');
+  set('#tp-def', t.def ?? '');
+  set('#tp-hp', t.hp ?? '');
+  set('#tp-hpmax', t.hpMax ?? '');
+  set('#tp-atk', atkText(t.atk));
+}
+
+function renderSheetSelect(t) {
+  const sel = $('#tp-sheet');
+  sel.innerHTML = '';
+  sel.append(el('option', { value: '', text: tr('sheets.none') }));
+  for (const s of sheets.allSheets()) sel.append(el('option', { value: s.id, text: s.name || tr('misc.unnamed') }));
+  sel.append(el('option', { value: '__new', text: tr('sheets.createFromToken') }));
+  sel.value = t.sheetId && sheets.getSheet(t.sheetId) ? t.sheetId : '';
+  $('#tp-sheet-open').disabled = !sel.value;
+}
+
+function wireSheetLink() {
+  const selectedToken = () => stage.tokens.find((x) => x.id === stage.selectedTokenId);
+  $('#tp-sheet').addEventListener('change', async (e) => {
+    const t = selectedToken();
+    if (!t) return;
+    const v = e.target.value;
+    if (v === '__new') {
+      const s = await sheets.createSheetFromToken(t);
+      sheets.openSheet(s.id);
+    } else {
+      await sheets.linkToken(t, v || null);
+    }
+    renderSheetSelect(t);
+    refreshOpenTokenProps();
+    await refreshAfterSheetEdit();
+  });
+  $('#tp-sheet-open').addEventListener('click', () => {
+    const t = selectedToken();
+    if (t?.sheetId) sheets.openSheet(t.sheetId);
+  });
 }
 
 // ---------------------------------------------------------------- édition groupée
@@ -1965,7 +2039,13 @@ function tokenListRow(t) {
   del.addEventListener('click', (e) => { e.stopPropagation(); deleteTokens([t.id]); });
 
   const line2 = el('div', { class: 'tl-line2' });
-  line2.append(gear, eye, del);
+  line2.append(gear, eye);
+  if (t.sheetId && sheets.getSheet(t.sheetId)) {
+    const sh = el('button', { class: 'tl-btn', text: '📜', title: tr('sheets.openTitle') });
+    sh.addEventListener('click', (e) => { e.stopPropagation(); sheets.openSheet(t.sheetId); });
+    line2.append(sh);
+  }
+  line2.append(del);
 
   const hpWrap = el('span', { class: 'tl-hp' });
   if (hasHp) {

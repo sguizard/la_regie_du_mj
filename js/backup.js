@@ -5,6 +5,7 @@
 
 import { getAll, put, clearAll } from './db.js';
 import { normalizeTemplate } from './library.js';
+import { normalizeSheet } from './sheets.js';
 
 const FORMAT = 'regie-du-mj/backup';
 const VERSION = 1;
@@ -25,8 +26,8 @@ async function dataURLToBlob(dataURL) {
 
 /** Construit l'objet de sauvegarde complet. */
 export async function buildBackup() {
-  const [decks, scenes, tokenLibrary, templates] = await Promise.all([
-    getAll('decks'), getAll('scenes'), getAll('tokenLibrary'), getAll('templates'),
+  const [decks, scenes, tokenLibrary, templates, sheets] = await Promise.all([
+    getAll('decks'), getAll('scenes'), getAll('tokenLibrary'), getAll('templates'), getAll('sheets'),
   ]);
 
   const outScenes = [];
@@ -69,6 +70,7 @@ export async function buildBackup() {
     scenes: outScenes,
     tokenLibrary: outTokens,
     templates: (templates || []).map((t) => ({ ...t })),
+    sheets: (sheets || []).map((s) => ({ ...s })),
   };
 }
 
@@ -80,7 +82,8 @@ export function isEmptyBackup(data) {
   return !data
     || (!(data.scenes || []).length
       && !(data.decks || []).length
-      && !(data.tokenLibrary || []).length);
+      && !(data.tokenLibrary || []).length
+      && !(data.sheets || []).length);
 }
 
 /** Valide puis restaure une sauvegarde : REMPLACE toutes les données existantes.
@@ -126,10 +129,14 @@ export async function restoreBackup(data) {
     .filter((t) => t && t.id)
     .map(normalizeTemplate);
 
+  // fiches de personnage (absentes des sauvegardes antérieures à leur ajout)
+  const sheets = (data.sheets || []).filter((s) => s && s.id).map(normalizeSheet);
+
   // tout est prêt : on remplace
   await clearAll();
   for (const d of decks) await put('decks', d);
   for (const s of scenes) await put('scenes', s);
   for (const t of tokens) await put('tokenLibrary', t);
   for (const t of templates) await put('templates', t);
+  for (const s of sheets) await put('sheets', s);
 }
