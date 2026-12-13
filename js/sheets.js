@@ -23,6 +23,8 @@ import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
 import { computeSheet } from './model/cof1-sheet.js';
 import { openWizard } from './cof1-wizard.js';
+import { openLevelUp } from './cof1-levelup.js';
+import { sheetPoints, undoLevelUp } from './model/cof1-level.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -52,7 +54,8 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     shieldDef: null,  // total des jets de Dé de vie des niveaux 2+ (bouton Calculer)
     defMisc: null,
     hpRolls: null,
-    forced: {},       // COF1 + pack : champs calculés saisis à la main ({ def: true }…)
+    forced: {},
+    levels: [],       // historique des montées de niveau (voir model/cof1-level.js)       // COF1 + pack : champs calculés saisis à la main ({ def: true }…)
     level: 1,
     chars: {},        // { AGI: 2, … } — modificateur (COF2) ou valeur (COF1)
     init: null,
@@ -82,6 +85,7 @@ export function normalizeSheet(raw) {
   if (!s.id) s.id = base.id;
   s.chars = { ...(raw?.chars || {}) };
   s.forced = { ...(raw?.forced || {}) };
+  s.levels = Array.isArray(raw?.levels) ? raw.levels : [];
   s.voies = (Array.isArray(raw?.voies) ? raw.voies : []).map((v) => ({
     name: v?.name || '',
     rank: Math.max(0, Math.min(VOIE_RANKS, Math.round(+v?.rank || 0))),
@@ -475,6 +479,38 @@ function calcReportText(r) {
   return notes.join('\n');
 }
 
+/** COF1 + pack : points de capacité, montée de niveau, annulation du dernier niveau. */
+function levelBlock() {
+  const s = editing;
+  const pts = sheetPoints(s);
+  const up = el('button', { class: 'btn btn-small btn-primary', text: tr('lvl.button') });
+  up.addEventListener('click', () => openLevelUp(getPack(), s, (fields) => {
+    Object.assign(s, fields);
+    saveEditingSoon();
+    renderList();
+    renderEditor();
+  }));
+  const btns = [up];
+  const last = s.levels[s.levels.length - 1];
+  if (last) {
+    const undo = el('button', { class: 'btn btn-small', text: tr('lvl.undo', { n: last.level }) });
+    undo.addEventListener('click', async () => {
+      if (!(await ctx.askConfirm(tr('lvl.confirmUndo', { n: last.level })))) return;
+      const f = undoLevelUp(s);
+      if (!f) return;
+      Object.assign(s, f);
+      saveEditingSoon();
+      renderList();
+      renderEditor();
+    });
+    btns.push(undo);
+  }
+  return el('div', { class: 'sh-level' }, [
+    el('p', { class: 'sh-hint' + (pts.remaining < 0 ? ' sh-rules-err' : ''), text: tr('lvl.pointsLeft', { left: pts.remaining, budget: pts.budget }) }),
+    el('div', { class: 'sh-rules-btns' }, btns),
+  ]);
+}
+
 /** COF1 + pack : saisies utiles au calcul et compte rendu. */
 function rulesCalcBlock() {
   const s = editing;
@@ -659,6 +695,7 @@ function renderEditor({ keepFocus = false } = {}) {
     renderEditor();
   });
   host.append(el('p', { class: 'floaty-sub', text: tr('sheets.voies') }), voies, addV);
+  if (calcActive(s)) host.append(levelBlock());
 
   // --- inventaire, notes
   host.append(
