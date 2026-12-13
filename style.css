@@ -14,6 +14,8 @@
   --ok: #3a8a5c;
   --radius: 8px;
   --toolbar-h: 48px;
+  /* contrôles natifs (listes, barres de défilement…) en thème sombre */
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -80,10 +82,23 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .brand { color: var(--accent); letter-spacing: .3px; }
 .scene-name { color: var(--text-dim); font-style: italic; }
 .storage-usage { font-size: 12px; color: var(--text-dim); min-width: 62px; text-align: right; }
-.lang-select {
-  background: var(--bg-elev-2); color: var(--text); border: 1px solid var(--border);
+/* Listes déroulantes dessinées par nous : certains moteurs (WebKitGTK de l'app
+   de bureau Linux) ignorent sinon le fond et gardent le thème clair du système,
+   d'où un texte clair sur fond blanc. */
+/* La flèche et sa place sont en !important : des règles plus précises (atelier
+   de tokens, fiches) redéfinissent `background` et `padding` en raccourci. */
+select {
+  -webkit-appearance: none; appearance: none;
+  background-color: var(--bg-elev-2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%239aa0b0'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  color: var(--text); border: 1px solid var(--border);
   border-radius: var(--radius); padding: 5px 6px; font: inherit; cursor: pointer;
+  padding-right: 24px !important;
 }
+select option { background: var(--bg-elev-2); color: var(--text); }
+.lang-select { padding-top: 5px; padding-bottom: 5px; }
 .landing-card .lang-select { margin-top: 16px; }
 
 .body { display: flex; flex: 1 1 auto; min-height: 0; }

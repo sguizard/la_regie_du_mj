@@ -14,5 +14,11 @@ Thumbs.db
 /la-regie-du-mj/
 /la-regie-du-mj-*.zip
 
+# Socle bureau (Tauri + Vite)
+/node_modules/
+/dist-web/
+/src-tauri/target/
+/src-tauri/gen/
+
 # Rust
 target/

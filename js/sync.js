@@ -1,6 +1,8 @@
 // La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later
 // ===== Synchro locale entre la fenêtre régie et la fenêtre joueurs =====
 // Canal BroadcastChannel (même origine). La régie est la source de vérité.
+// Dans l'app de bureau (Tauri), src/desktop/boot.ts fournit window.__MJ_TRANSPORT__,
+// un transport de même interface qui passe par les événements Tauri.
 //
 // Messages régie -> joueurs :
 //   { t:'present', sceneId }                 changer la scène affichée
@@ -20,7 +22,7 @@ const CHANNEL = 'mj-toolboox-v1';
 
 export class Bus {
   constructor() {
-    this.ch = new BroadcastChannel(CHANNEL);
+    this.ch = window.__MJ_TRANSPORT__ ? window.__MJ_TRANSPORT__() : new BroadcastChannel(CHANNEL);
     this.handlers = new Map();
     this.ch.onmessage = (ev) => {
       const msg = ev.data;

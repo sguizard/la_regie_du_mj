@@ -1,0 +1,24 @@
+{
+  "name": "la-regie-du-mj",
+  "private": true,
+  "version": "1.4.1",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
+    "app:dev": "tauri dev",
+    "app:build": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^22",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}
