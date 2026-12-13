@@ -22,6 +22,7 @@ import { t as tr } from './i18n.js';
 import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
 import { computeSheet } from './model/cof1-sheet.js';
+import { openWizard } from './cof1-wizard.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -264,6 +265,18 @@ async function createSheet() {
   $('#sheets-editor [data-field="name"]')?.select();
 }
 
+/** Nouvelle fiche à partir des choix de l'assistant de création COF1. */
+async function createFromWizard(fields) {
+  const s = normalizeSheet({ ...blankSheet('cof1'), ...fields });
+  sheets.push(s);
+  sheets.sort(byName);
+  editing = s;
+  autoCalc();
+  await saveSheet(s);
+  renderList();
+  renderEditor();
+}
+
 async function deleteSheet(s) {
   if (!(await ctx.askConfirm(tr('sheets.confirmDelete', { name: s.name || tr('misc.unnamed') })))) return;
   await db.del('sheets', s.id);
@@ -319,7 +332,11 @@ function renderRules() {
   const imp = el('button', { class: 'btn btn-small', text: tr(sum ? 'sheets.rulesReplace' : 'sheets.rulesImport') });
   imp.addEventListener('click', () => file.click());
   const buttons = [imp, file];
+  /** @type {HTMLElement|null} */
+  let wiz = null;
   if (sum) {
+    wiz = el('button', { class: 'btn btn-small btn-primary btn-block', text: tr('wiz.open') });
+    wiz.addEventListener('click', () => openWizard(getPack(), createFromWizard));
     const rm = el('button', { class: 'btn btn-small', text: tr('sheets.rulesRemove') });
     rm.addEventListener('click', async () => {
       if (!(await ctx.askConfirm(tr('sheets.rulesConfirmRemove')))) return;
@@ -334,6 +351,7 @@ function renderRules() {
     el('p', { class: 'sh-hint', text: sum ? tr('sheets.rulesLoaded', sum) : tr('sheets.rulesNone'), title: tr('sheets.rulesHelp') }),
     rulesError ? el('p', { class: 'sh-hint sh-rules-err', text: rulesError }) : null,
     el('div', { class: 'sh-rules-btns' }, buttons),
+    wiz,
   ].filter(Boolean));
 }
 
