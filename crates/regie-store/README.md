@@ -48,7 +48,8 @@ droit et en bas). `fog_png(scene)` rend le masque complet en PNG pour la vue jou
 (`regie-du-mj/backup`, version 1) et crée un nouveau dossier. L'import se fait dans
 `<dossier>.import-partiel` puis est renommé : un échec ne laisse rien. Les données
 abîmées (image illisible, token sans id ou en double, deck disparu) sont ignorées ou
-corrigées et listées dans `ImportReport.warnings`.
+corrigées et listées dans `ImportReport.warnings`. Les ajouts de js/backup.js depuis la
+v1.4.1 sont lus aussi : `sheets` (fiches de PJ), `source` et `frame` dans `tokenLibrary`.
 
 ## Choix faits sans validation (à confirmer)
 
@@ -59,9 +60,6 @@ corrigées et listées dans `ImportReport.warnings`.
   doit chercher ou trier.
 - **Taille du masque des cartes JPEG/WebP non déduite** à l'import (on ne lit l'en-tête
   que des PNG) : la régie appelle `set_fog_size` à la première ouverture.
-- **Champs futurs de la sauvegarde** : `sheets` (fiches de PJ), `source` et `frame` dans
-  `tokenLibrary` (outil de création de tokens). Noms annoncés par les fils concernés,
-  `source` est supposé.
 - Pas de verrou contre l'ouverture d'une même campagne par deux instances.
 - La sauvegarde JSON est lue entièrement en mémoire (comme en v1.4).
 - Pas encore d'export vers le JSON v1.4.

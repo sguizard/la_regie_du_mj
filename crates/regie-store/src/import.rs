@@ -74,7 +74,7 @@ struct BToken {
     name: String,
     image: Option<String>,
     thumb: Option<String>,
-    /// Ajouts de l'outil de création de tokens (nom de champ supposé : `source`).
+    /// Ajouts de l'outil de création de tokens (js/backup.js : `source`, `frame`).
     #[serde(default, alias = "sourceImage")]
     source: Option<String>,
     #[serde(default)]
