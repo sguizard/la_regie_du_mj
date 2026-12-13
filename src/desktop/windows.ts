@@ -67,6 +67,15 @@ export const KNOWN_WINDOWS: WindowSpec[] = [
     width: 900,
     height: 1000,
   },
+  {
+    // Ordre de combat (suivi d'initiative) dans sa propre fenêtre.
+    label: 'combat',
+    matches: (u) => pageIs(u, 'combat.html'),
+    urlFor: () => 'combat.html',
+    title: 'La Régie du MJ — Ordre de combat',
+    width: 480,
+    height: 720,
+  },
 ];
 
 /** Ce que le code web attend de la valeur de retour de window.open. */

@@ -69,3 +69,36 @@ export function initiativePayload(cs) {
     round: cs?.round ?? 1,
   };
 }
+
+/**
+ * Charge utile du message 'combatState' envoyé à la fenêtre « Ordre de combat ».
+ * Tout ce qu'elle affiche vient d'ici : la régie reste la source de vérité.
+ * @param {CombatState | null | undefined} cs @param {Token[]} tokens @param {string | null} sceneName
+ */
+export function combatWindowPayload(cs, tokens, sceneName) {
+  return {
+    hasScene: sceneName != null,
+    sceneName: sceneName ?? '',
+    on: !!cs?.on,
+    showPlayers: !!cs?.showPlayers,
+    round: cs?.round ?? 1,
+    turnId: cs?.on ? (cs.turnId ?? null) : null,
+    list: combatants(tokens).map((t) => ({
+      id: t.id,
+      label: t.label || '',
+      type: t.type ?? null,
+      color: t.color || '#c0392b',
+      initiative: t.initiative,
+      hp: t.hp ?? t.hpMax ?? null,
+      hpMax: t.hpMax ?? null,
+      def: t.def ?? null,
+      conditions: [...(t.conditions || [])],
+      downed: isDowned(t),
+    })),
+    // tokens sans initiative : on peut leur en donner une depuis la fenêtre
+    others: tokens
+      .filter((t) => t.initiative == null)
+      .sort(byLabel)
+      .map((t) => ({ id: t.id, label: t.label || '', type: t.type ?? null, color: t.color || '#c0392b' })),
+  };
+}

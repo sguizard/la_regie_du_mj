@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Régie, vue joueurs, atelier de tokens et fiche séparée : événements de synchro, fenêtre joueurs, plein écran.",
-  "windows": ["main", "player", "tokens", "sheet"],
+  "description": "Régie, vue joueurs, atelier de tokens, fiche séparée et ordre de combat : événements de synchro, fenêtre joueurs, plein écran.",
+  "windows": ["main", "player", "tokens", "sheet", "combat"],
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",

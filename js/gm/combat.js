@@ -6,6 +6,59 @@ import { $, el } from '../util.js';
 import { t as tr } from '../i18n.js';
 import { S } from './state.js';
 import { push, persistCurrentScene } from './scene.js';
+import { afterTokenEdit, setTokenHp } from './tokens.js';
+
+// ---------------------------------------------------------------- fenêtre séparée
+// L'ordre de combat peut s'ouvrir dans combat.html (fenêtre « mjtb_combat »).
+// La régie reste la source de vérité : la fenêtre ne fait qu'afficher et demander.
+//   { t:'combatHello' }                          fenêtre -> régie : je viens de m'ouvrir
+//   { t:'combatCmd', cmd, id?, value? }          fenêtre -> régie : action
+//       cmd = 'toggle' | 'next' | 'prev' | 'players' | 'turn' | 'init' | 'hp'
+//   { t:'combatState', ...combatWindowPayload }  régie -> fenêtre : état complet
+export const COMBAT_WINDOW_NAME = 'mjtb_combat';
+const COMBAT_WINDOW_FEATURES = 'popup,width=480,height=720';
+let combatWin = null;
+
+export function openCombatWindow() {
+  if (combatWin && !combatWin.closed) { combatWin.focus?.(); return; }
+  combatWin = window.open('combat.html', COMBAT_WINDOW_NAME, COMBAT_WINDOW_FEATURES);
+  combatWin?.focus?.();
+}
+
+let stateQueued = false;
+/** Envoie l'état complet à la fenêtre (regroupé : un seul envoi par tâche). */
+export function broadcastCombatWindow() {
+  if (stateQueued) return;
+  stateQueued = true;
+  queueMicrotask(() => {
+    stateQueued = false;
+    const scene = S.stage.scene;
+    S.bus.send({
+      t: 'combatState',
+      ...combat.combatWindowPayload(scene?.combat, scene ? S.stage.tokens : [], scene ? (scene.name || tr('misc.unnamed')) : null),
+    });
+  });
+}
+
+async function onCombatCmd(m) {
+  if (!S.stage.scene) return;
+  const t = m.id ? S.stage.tokens.find((x) => x.id === m.id) : null;
+  switch (m.cmd) {
+    case 'toggle': return setCombatOn(!(combatState()?.on));
+    case 'next': return advanceTurn(1);
+    case 'prev': return advanceTurn(-1);
+    case 'players': return toggleCombatShowPlayers();
+    case 'turn': if (t) await setTurnTo(t.id); return;
+    case 'init':
+      if (!t) return;
+      t.initiative = m.value == null || m.value === '' || !Number.isFinite(+m.value) ? null : Math.round(+m.value);
+      if (S.stage.selectedTokenId === t.id) $('#tp-init').value = t.initiative ?? '';
+      return afterTokenEdit();
+    case 'hp':
+      if (t && Number.isFinite(+m.value)) setTokenHp(t, +m.value);
+      return;
+  }
+}
 
 // ---------------------------------------------------------------- suivi d'initiative
 export function combatState() {
@@ -27,6 +80,10 @@ export function wireCombat() {
   $('#init-prev').addEventListener('click', () => advanceTurn(-1));
   $('#init-next').addEventListener('click', () => advanceTurn(1));
   $('#init-players').addEventListener('click', toggleCombatShowPlayers);
+  $('#init-popout').addEventListener('click', openCombatWindow);
+  S.bus.on('combatHello', broadcastCombatWindow);
+  S.bus.on('combatCmd', (m) => { onCombatCmd(m); });
+  window.addEventListener('langchange', broadcastCombatWindow);
 }
 
 /** Diffuse l'état du suivi d'initiative à la vue joueurs (visible seulement si
@@ -37,6 +94,7 @@ function broadcastInitiative() {
 }
 
 export function renderInitiativeBar() {
+  broadcastCombatWindow();
   const bar = $('#initiative-bar');
   const cs = S.stage.scene?.combat;
   if (!cs || !cs.on) { bar.classList.add('hidden'); return; }
@@ -131,6 +189,7 @@ export function refreshCombatAfterTokenChange() {
 }
 
 export function resetCombatUI() {
+  broadcastCombatWindow();
   $('#initiative-bar').classList.add('hidden');
   $('#btn-combat').classList.remove('active');
   S.stage.setTurn(null);
