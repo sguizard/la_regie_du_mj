@@ -792,3 +792,10 @@ a.btn { display: inline-block; text-decoration: none; }
 .it-form-grid .it-check { flex-direction: row; align-items: center; }
 .it-form-grid .it-check input { width: auto; }
 .it-added:empty { display: none; }
+
+/* ----- portrait de la fiche ----- */
+.sh-portrait { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; }
+.sh-portrait-frame { width: 96px; height: 120px; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+.sh-portrait-frame.empty span { font-size: 40px; opacity: 0.4; }
+.sh-portrait-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+.sh-portrait-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

@@ -162,11 +162,12 @@ function renderLibraryGrid() {
   }
 }
 
-/** Pose `count` tokens d'un modèle autour du centre de la vue, en petit carré,
+/** Pose `count` tokens d'un modèle autour du centre de la vue, en petit carré
+ *  (`overrides` : champs imposés, ex. les PV courants d'une fiche),
  *  numérotés à la suite de ceux qui portent déjà ce nom (« Gobelin 3 », …). */
-async function placeTemplate(tpl, count = 1) {
+export async function placeTemplate(tpl, count = 1, overrides = {}) {
   if (!S.stage.scene) { showHint(tr('lib.noScene')); return false; }
-  const base = templateToToken(tpl);
+  const base = { ...templateToToken(tpl), ...overrides };
   const center = S.stage.snapWorld(S.stage.screenToWorld({ x: S.stage.cssW / 2, y: S.stage.cssH / 2 }));
   const step = (S.stage.scene.grid?.cellPx || 70) * (base.sizeCells || 1);
   const cols = Math.ceil(Math.sqrt(count));

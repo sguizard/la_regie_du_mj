@@ -10,7 +10,11 @@
 //   zoom      1 = l'image couvre juste le cadre
 //   bg        couleur de fond sous l'image ('' = transparent)
 
+import { uid, makeThumbnail, downscaleImage } from './util.js';
+
 export const TOKEN_SIZE = 512;
+/** Image d'origine conservée pour recadrer (côté max). */
+export const MAX_SOURCE_SIDE = 1024;
 
 export function defaultFrame() {
   return { x: 0, y: 0, zoom: 1, bg: '' };
@@ -49,6 +53,18 @@ export function renderPreview(ctx, size, bmp, f, ringColor) {
   ctx.lineWidth = Math.max(2, r * 0.09);
   ctx.strokeStyle = ringColor || '#c0392b';
   ctx.stroke();
+}
+
+/** Image importée -> ligne du store `tokenLibrary`, cadrée par défaut, source
+ *  conservée (atelier de tokens, portraits des fiches). Non enregistrée. */
+export async function libraryRowFromFile(file, name) {
+  const sourceBlob = await downscaleImage(file.slice(0, file.size, file.type), MAX_SOURCE_SIDE);
+  const bmp = await createImageBitmap(sourceBlob);
+  const frame = defaultFrame();
+  const imageBlob = await exportToken(bmp, frame);
+  bmp.close?.();
+  const thumbBlob = await makeThumbnail(imageBlob, 128);
+  return { id: uid('tok'), name, imageBlob, thumbBlob, sourceBlob, frame };
 }
 
 /** Rendu final en PNG (Blob), carré. */
