@@ -124,7 +124,6 @@ export async function initGM() {
   wireSidebar();
   wireToolbar();
   wireMultiProps();
-  wireTplProps();
   wireCanvas();
   wireKeyboard();
   wireWheelNumbers();
@@ -924,13 +923,6 @@ function wireToolbar() {
     e.target.value = '';
     if (created.length) notifyLibrary();
     await reloadAll();
-    // Le même champ fichier sert aux deux panneaux : sans cet aiguillage, une
-    // image importée depuis l'édition d'un modèle irait au token sélectionné.
-    if (editingTpl) {
-      if (created[0]) { editingTpl.imageRef = created[0].id; await persistTpl(); }
-      renderTplAppearance();
-      return;
-    }
     const t = selectedToken();
     if (t && created[0]) { t.imageRef = created[0].id; await afterTokenEdit(); }
     renderAppearance();
@@ -1209,7 +1201,6 @@ function toggleConfig() {
 function closeFloaties() {
   setConfigOpen(false);
   setNotesOpen(false);
-  setTplPropsOpen(false);
 }
 
 // ---------------------------------------------------------------- panneaux flottants
@@ -1653,7 +1644,6 @@ async function duplicateSelectedTokens() {
 function openTokenProps(t) {
   stage.selectOnly(t.id);
   $('#multi-props').classList.add('hidden');
-  setTplPropsOpen(false);
   $('#tp-label').value = t.label || '';
   $('#tp-type').value = t.type === 'pj' || t.type === 'pnj' ? t.type : '';
   $('#tp-init').value = t.initiative ?? '';
@@ -2463,103 +2453,6 @@ function quickAddToken() {
   createTokenAt(stage.snapWorld(stage.screenToWorld({ x: stage.cssW / 2, y: stage.cssH / 2 })));
 }
 
-// ---------------------------------------------------------------- édition d'un modèle
-/** Modèle actuellement ouvert dans #tpl-props. Sert aussi de cible à l'import
- *  d'image : sans lui, #file-token affecterait l'image au token sélectionné. */
-let editingTpl = null;
-
-function setTplPropsOpen(open) {
-  $('#tpl-props').classList.toggle('hidden', !open);
-  if (!open) editingTpl = null;
-}
-
-function openTplProps(tpl) {
-  editingTpl = tpl;
-  // un seul panneau de propriétés à la fois
-  $('#token-props').classList.add('hidden');
-  $('#multi-props').classList.add('hidden');
-  $('#tplp-name').value = tpl.name || '';
-  $('#tplp-type').value = tpl.type === 'pj' || tpl.type === 'pnj' ? tpl.type : '';
-  $('#tplp-init').value = tpl.initiative ?? '';
-  $('#tplp-def').value = tpl.def ?? '';
-  $('#tplp-atk').value = atkText(tpl.atk);
-  $('#tplp-dm').value = tpl.dm ?? '';
-  markDmValidity($('#tplp-dm'));
-  $('#tplp-color').value = tpl.color || '#c0392b';
-  $('#tplp-size').value = tpl.sizeCells || 1;
-  $('#tplp-hpmax').value = tpl.hpMax ?? '';
-  $('#tplp-hpshare').value = tpl.hpShare || 'off';
-  setTplPropsOpen(true);
-  renderTplAppearance();
-  renderTplConditions();
-}
-
-/** Enregistre le modèle ouvert et rafraîchit sa puce : le nom et la couleur y
- *  sont visibles, la liste doit donc être redessinée.
- *
- *  Surtout, ne PAS passer par reloadAll() : il remplacerait le tableau templates
- *  par des objets neufs, et editingTpl devrait être réaffecté. Or les boutons
- *  d'apparence et d'états gardent une fermeture sur l'objet qu'ils ont reçu au
- *  rendu — après un échange, ils muteraient un orphelin et leurs clics seraient
- *  sans effet. editingTpl est l'élément même du tableau : le muter suffit. */
-async function persistTpl() {
-  if (!editingTpl) return;
-  await db.put('templates', editingTpl);
-  templates.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { numeric: true }));
-  renderTemplates();
-  notifyLibrary();
-}
-const persistTplSoon = debounce(persistTpl, 200);
-
-function renderTplAppearance() {
-  renderAppearanceInto($('#tplp-lib-grid'), editingTpl, () => {
-    persistTpl().then(renderTplAppearance);
-  });
-}
-function renderTplConditions() {
-  renderConditionsInto($('#tplp-cond-presets'), $('#tplp-cond-list'), editingTpl, () => {
-    persistTpl().then(renderTplConditions);
-  });
-}
-
-function wireTplProps() {
-  const apply = debounce(() => {
-    if (!editingTpl) return;
-    editingTpl.name = $('#tplp-name').value.trim() || editingTpl.name;
-    editingTpl.type = ['pj', 'pnj'].includes($('#tplp-type').value) ? $('#tplp-type').value : null;
-    editingTpl.initiative = $('#tplp-init').value === '' ? null : Math.round(+$('#tplp-init').value);
-    editingTpl.def = $('#tplp-def').value === '' ? null : Math.round(+$('#tplp-def').value);
-    editingTpl.atk = $('#tplp-atk').value.trim() || null;
-    editingTpl.dm = $('#tplp-dm').value.trim() || null;
-    markDmValidity($('#tplp-dm'));
-    editingTpl.color = $('#tplp-color').value;
-    editingTpl.sizeCells = clamp(+$('#tplp-size').value || 1, 0.25, 8);
-    editingTpl.hpMax = Math.max(0, Math.round(+$('#tplp-hpmax').value || 0)) || null;
-    editingTpl.hpShare = $('#tplp-hpshare').value;
-    persistTplSoon();
-  }, 150);
-  ['#tplp-name', '#tplp-init', '#tplp-def', '#tplp-atk', '#tplp-dm', '#tplp-color', '#tplp-size', '#tplp-hpmax']
-    .forEach((sel) => $(sel).addEventListener('input', apply));
-  ['#tplp-type', '#tplp-hpshare'].forEach((sel) => $(sel).addEventListener('change', apply));
-
-  $('#tplp-appear-disc').addEventListener('click', () => {
-    if (!editingTpl) return;
-    editingTpl.imageRef = null;
-    persistTpl().then(renderTplAppearance);
-  });
-  $('#tplp-import').addEventListener('click', () => $('#file-token').click());
-  $('#tplp-close').addEventListener('click', () => setTplPropsOpen(false));
-  $('#tplp-delete').addEventListener('click', async () => {
-    if (!editingTpl) return;
-    const { id, name } = editingTpl;
-    if (!(await askConfirm(tr('templates.confirmDelete', { name })))) return;
-    setTplPropsOpen(false);
-    await db.del('templates', id);
-    notifyLibrary();
-    await reloadAll();
-  });
-}
-
 // ---------------------------------------------------------------- modèles de créature
 function renderTemplates() {
   const host = $('#template-list');
@@ -2571,10 +2464,9 @@ function renderTemplates() {
       ? el('img', { class: 'tpl-sw', src: thumbUrls.get(tpl.imageRef), alt: '' })
       : el('span', { class: 'tpl-sw' });
     if (!tpl.imageRef) sw.style.background = tpl.color || '#c0392b';
-    // ✎ plutôt qu'un double-clic : un clic simple pose déjà un token, un
-    // double-clic en poserait donc deux avant d'ouvrir le panneau.
+    // ✎ : le modèle s'édite dans l'atelier de tokens (fenêtre séparée)
     const ed = el('button', { class: 'tpl-edit', text: '✎', title: tr('templates.editTitle') });
-    ed.addEventListener('click', (e) => { e.stopPropagation(); openTplProps(tpl); });
+    ed.addEventListener('click', (e) => { e.stopPropagation(); openTokensWindow(tpl.id); });
     const x = el('button', { class: 'tpl-x', text: '✕', title: tr('templates.deleteTitle') });
     x.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -2653,13 +2545,7 @@ function wireLibrary() {
       const url = thumbUrls.get(id);
       if (url) { URL.revokeObjectURL(url); thumbUrls.delete(id); }
     }
-    const editingId = editingTpl?.id;
     await reloadAll();
-    // reloadAll remplace le tableau templates : on rebranche le panneau ouvert
-    if (editingId) {
-      const fresh = templates.find((x) => x.id === editingId);
-      if (fresh) openTplProps(fresh); else setTplPropsOpen(false);
-    }
     stage.invalidate();
     renderTokenList();
     if (!$('#library-modal').classList.contains('hidden')) renderLibraryGrid();

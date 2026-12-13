@@ -176,7 +176,7 @@ const DICT = {
     'templates.saved': 'Modèle « {name} » enregistré.',
     'templates.placeTitle': 'Poser un token « {name} »',
     'templates.deleteTitle': 'Supprimer ce modèle',
-    'templates.editTitle': 'Modifier ce modèle',
+    'templates.editTitle': "Modifier dans l'atelier de tokens",
     'templates.confirmDelete': 'Supprimer le modèle « {name} » ?',
 
     'appearance.menuTitle': 'Apparence du token',
@@ -458,7 +458,7 @@ const DICT = {
     'templates.saved': 'Template "{name}" saved.',
     'templates.placeTitle': 'Place a "{name}" token',
     'templates.deleteTitle': 'Delete this template',
-    'templates.editTitle': 'Edit this template',
+    'templates.editTitle': 'Edit in the token workshop',
     'templates.confirmDelete': 'Delete the template "{name}"?',
 
     'appearance.menuTitle': 'Token appearance',
@@ -740,7 +740,7 @@ const DICT = {
     'templates.saved': 'Plantilla «{name}» guardada.',
     'templates.placeTitle': 'Colocar un token «{name}»',
     'templates.deleteTitle': 'Eliminar esta plantilla',
-    'templates.editTitle': 'Editar esta plantilla',
+    'templates.editTitle': 'Editar en el taller de tokens',
     'templates.confirmDelete': '¿Eliminar la plantilla «{name}»?',
 
     'appearance.menuTitle': 'Apariencia del token',

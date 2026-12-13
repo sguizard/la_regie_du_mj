@@ -23,6 +23,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 - La sauvegarde JSON conserve l'image d'origine et le cadrage des tokens, ainsi que
   les étiquettes et notes des modèles.
 
+### Modifié
+- Le panneau ✎ d'édition des modèles disparaît de la régie : **✎** sur une puce ouvre
+  désormais ce modèle dans l'atelier de tokens.
+
 ## [1.4.1] - 2026-12-04
 
 ### Ajouté
