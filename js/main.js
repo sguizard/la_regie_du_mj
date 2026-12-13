@@ -3,6 +3,7 @@
 
 import { $, $$ } from './util.js';
 import { initI18n, getLang, setLang, availableLangs } from './i18n.js';
+import { openTokensWindow } from './library.js';
 
 const LANG_NAMES = { fr: 'Français', en: 'English', es: 'Español' };
 
@@ -52,6 +53,10 @@ if (view === 'player') {
   $('#go-gm').addEventListener('click', () => {
     history.replaceState(null, '', '?view=gm');
     startGM();
+  });
+  $('#go-tokens').addEventListener('click', (e) => {
+    e.preventDefault();   // le lien reste utilisable au clic du milieu
+    openTokensWindow();
   });
   $('#go-player').addEventListener('click', () => {
     history.replaceState(null, '', '?view=player');

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!-- La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later -->
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atelier de tokens</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="tokens-app" class="app ws-app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <strong class="brand" data-i18n="ws.title">Atelier de tokens</strong>
+        <span id="ws-count" class="scene-name"></span>
+      </div>
+      <div class="topbar-right">
+        <button id="ws-undo" class="btn" data-i18n="ws.undo" disabled>↶ Annuler</button>
+        <button id="ws-new" class="btn btn-primary" data-i18n="ws.new">+ Nouveau token</button>
+        <button id="ws-import" class="btn" data-i18n="ws.importImages" data-i18n-title="ws.importImagesTitle">⬆ Créer depuis des images…</button>
+        <span id="ws-gm-status" class="pill pill-off" data-i18n="ws.gmClosed">Régie : fermée</span>
+        <select id="lang-select" class="lang-select" data-i18n-title="lang.label"></select>
+      </div>
+    </header>
+
+    <div class="ws-body">
+      <!-- Bibliothèque : recherche + filtres + cartes -->
+      <aside class="ws-lib">
+        <input id="ws-search" class="search" type="search" data-i18n-placeholder="ws.search" autocomplete="off">
+        <div class="ws-filters">
+          <select id="ws-type-filter">
+            <option value="all" data-i18n="ws.typeAll">Tous les types</option>
+            <option value="pj" data-i18n="ws.typePj">PJ</option>
+            <option value="pnj" data-i18n="ws.typePnj">PNJ</option>
+            <option value="none" data-i18n="ws.typeNone">Sans type</option>
+          </select>
+          <select id="ws-tag-filter"></select>
+        </div>
+        <div id="ws-grid" class="ws-grid"></div>
+        <div id="ws-drop" class="dropzone" data-i18n="ws.drop">Déposez des images ici pour créer des tokens</div>
+      </aside>
+
+      <!-- Éditeur du token sélectionné -->
+      <main id="ws-editor" class="ws-editor hidden">
+        <section class="ws-col ws-col-image">
+          <h3 data-i18n="ws.image">Image</h3>
+          <canvas id="ws-frame" class="ws-frame" data-i18n-title="ws.frameTitle"></canvas>
+          <label class="ctl"><span data-i18n="ws.zoom">Zoom</span>
+            <input id="ws-zoom" type="range" min="0.2" max="8" step="0.01"></label>
+          <div class="ws-row">
+            <label class="ctl ctl-check"><input id="ws-bg-on" type="checkbox"> <span data-i18n="ws.bg">Fond</span></label>
+            <input id="ws-bg" type="color" value="#222630">
+            <button id="ws-recenter" class="btn btn-small" data-i18n="ws.recenter">Recentrer</button>
+          </div>
+          <div class="ws-row">
+            <button id="ws-change-image" class="btn btn-small" data-i18n="ws.changeImage">Nouvelle image…</button>
+            <button id="ws-disc" class="btn btn-small" data-i18n="ws.disc">Disque de couleur</button>
+          </div>
+          <div class="floaty-sub" data-i18n="ws.existingImages">Images de la bibliothèque</div>
+          <div id="ws-images" class="token-lib-grid ws-images"></div>
+        </section>
+
+        <section class="ws-col">
+          <h3 data-i18n="ws.stats">Caractéristiques</h3>
+          <label class="ctl"><span data-i18n="props.name">Nom</span> <input id="ws-name" type="text" maxlength="40"></label>
+          <div class="ws-row">
+            <label class="ctl"><span data-i18n="props.type">Type</span>
+              <select id="ws-type">
+                <option value="" data-i18n="ws.typeNone">Sans type</option>
+                <option value="pj" data-i18n="ws.typePj">PJ</option>
+                <option value="pnj" data-i18n="ws.typePnj">PNJ</option>
+              </select>
+            </label>
+            <label class="ctl"><span data-i18n="props.color">Couleur</span> <input id="ws-color" type="color"></label>
+            <label class="ctl"><span data-i18n="props.size">Taille</span> <input id="ws-size" type="number" min="0.25" max="8" step="0.25"></label>
+          </div>
+          <div class="ws-row">
+            <label class="ctl"><span data-i18n="props.initiative">Initiative</span> <input id="ws-init" type="number" step="1"></label>
+            <label class="ctl"><span data-i18n="props.def">DEF</span> <input id="ws-def" type="number" step="1"></label>
+            <label class="ctl"><span data-i18n="props.hpMax">PV max</span> <input id="ws-hpmax" type="number" min="0" step="1"></label>
+          </div>
+          <div class="ws-row">
+            <label class="ctl"><span data-i18n="props.atk">ATK</span> <input id="ws-atk" type="text" maxlength="16" placeholder="+4 / +6"></label>
+            <label class="ctl"><span data-i18n="props.dm">DM</span> <input id="ws-dm" type="text" maxlength="16" placeholder="1d8 + 3"></label>
+          </div>
+          <label class="ctl"><span data-i18n="props.hpShare">PV vus par les joueurs</span>
+            <select id="ws-hpshare">
+              <option value="off" data-i18n="props.hpShareOff">Masqués</option>
+              <option value="bar" data-i18n="props.hpShareBar">Barre seule</option>
+              <option value="full" data-i18n="props.hpShareFull">Barre + chiffres</option>
+            </select>
+          </label>
+          <label class="ctl"><span data-i18n="ws.tags">Étiquettes (séparées par des virgules)</span>
+            <input id="ws-tags" type="text" data-i18n-placeholder="ws.tagsPlaceholder"></label>
+          <div class="floaty-sub" data-i18n="props.conditions">États</div>
+          <div id="ws-cond-presets" class="cond-presets"></div>
+          <label class="ctl"><span data-i18n="ws.notes">Notes du MJ</span>
+            <textarea id="ws-notes" rows="4"></textarea></label>
+        </section>
+
+        <section class="ws-actions">
+          <div class="ws-place">
+            <label class="ctl"><span data-i18n="ws.count">Nombre</span> <input id="ws-place-count" type="number" min="1" max="20" step="1" value="1"></label>
+            <button id="ws-place" class="btn btn-primary" data-i18n="ws.place" data-i18n-title="ws.placeTitle">Poser sur la carte de la régie</button>
+          </div>
+          <span id="ws-saved" class="ws-saved"></span>
+          <button id="ws-dup" class="btn btn-small" data-i18n="ws.duplicate">Dupliquer</button>
+          <button id="ws-delete" class="btn btn-small btn-danger" data-i18n="ws.delete">Supprimer</button>
+        </section>
+      </main>
+      <div id="ws-empty" class="ws-empty" data-i18n="ws.empty">Choisissez un token à gauche, ou créez-en un.</div>
+    </div>
+  </div>
+
+  <div id="hint" class="hint"></div>
+
+  <!-- ============ BOÎTE DE CONFIRMATION ============ -->
+  <div id="confirm-modal" class="modal-backdrop hidden">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-text">
+      <p id="confirm-modal-text"></p>
+      <div class="modal-actions">
+        <button id="confirm-modal-cancel" class="btn btn-small" data-i18n="dialog.cancel">Annuler</button>
+        <button id="confirm-modal-ok" class="btn btn-small btn-danger" data-i18n="dialog.confirm">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <input id="ws-file" type="file" accept="image/*" multiple hidden>
+  <input id="ws-file-one" type="file" accept="image/*" hidden>
+
+  <script type="module" src="js/tokens.js"></script>
+</body>
+</html>
