@@ -6,14 +6,14 @@ import { $, el } from '../util.js';
 import { t as tr } from '../i18n.js';
 import { S } from './state.js';
 import { push, persistCurrentScene } from './scene.js';
-import { afterTokenEdit, setTokenHp } from './tokens.js';
+import { afterTokenEdit, setTokenHp, applySelectionUI } from './tokens.js';
 
 // ---------------------------------------------------------------- fenêtre séparée
 // L'ordre de combat peut s'ouvrir dans combat.html (fenêtre « mjtb_combat »).
 // La régie reste la source de vérité : la fenêtre ne fait qu'afficher et demander.
 //   { t:'combatHello' }                          fenêtre -> régie : je viens de m'ouvrir
 //   { t:'combatCmd', cmd, id?, value? }          fenêtre -> régie : action
-//       cmd = 'toggle' | 'next' | 'prev' | 'players' | 'turn' | 'init' | 'hp'
+//       cmd = 'toggle' | 'next' | 'prev' | 'players' | 'select' | 'init' | 'hp'
 //   { t:'combatState', ...combatWindowPayload }  régie -> fenêtre : état complet
 export const COMBAT_WINDOW_NAME = 'mjtb_combat';
 const COMBAT_WINDOW_FEATURES = 'popup,width=480,height=720';
@@ -36,6 +36,7 @@ export function broadcastCombatWindow() {
     S.bus.send({
       t: 'combatState',
       ...combat.combatWindowPayload(scene?.combat, scene ? S.stage.tokens : [], scene ? (scene.name || tr('misc.unnamed')) : null),
+      selectedIds: scene ? [...S.stage.selectedIds] : [],
     });
   });
 }
@@ -48,7 +49,7 @@ async function onCombatCmd(m) {
     case 'next': return advanceTurn(1);
     case 'prev': return advanceTurn(-1);
     case 'players': return toggleCombatShowPlayers();
-    case 'turn': if (t) await setTurnTo(t.id); return;
+    case 'select': if (t) selectToken(t); return;
     case 'init':
       if (!t) return;
       t.initiative = m.value == null || m.value === '' || !Number.isFinite(+m.value) ? null : Math.round(+m.value);
@@ -125,7 +126,7 @@ export function renderInitiativeBar() {
       sw,
       el('span', { text: t.label || '—' }),
     );
-    chip.addEventListener('click', () => setTurnTo(t.id));
+    chip.addEventListener('click', () => selectToken(t));
     host.append(chip);
   }
 }
@@ -163,11 +164,12 @@ export async function advanceTurn(dir) {
   await applyTurnChange();
 }
 
-async function setTurnTo(id) {
-  const cs = S.stage.scene?.combat;
-  if (!cs) return;
-  cs.turnId = id;
-  await applyTurnChange();
+/** Clic sur un combattant (barre ou fenêtre) : sélectionne son token, comme
+ *  un clic dans la liste des tokens. Le tour ne change qu'avec ◀ / ▶. */
+function selectToken(t) {
+  S.stage.selectOnly(t.id);
+  S.stage.centerOn(t.pos);
+  applySelectionUI();
 }
 
 async function applyTurnChange() {

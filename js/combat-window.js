@@ -66,10 +66,10 @@ function swatch(color) {
   return sw;
 }
 
-function row(t, current) {
+function row(t, current, selected) {
   const r = el('div', {
-    class: 'cw-row' + (current ? ' current' : '') + (t.downed ? ' downed' : '') + (t.type ? ' tl-' + t.type : ''),
-    title: tr('cw.setTurn'),
+    class: 'cw-row' + (current ? ' current' : '') + (selected ? ' sel' : '') + (t.downed ? ' downed' : '') + (t.type ? ' tl-' + t.type : ''),
+    title: tr('cw.select'),
   });
   const init = numInput('cw-init', t.initiative, tr('tokens.initTitle'), (v) => send('init', { id: t.id, value: v }));
   const name = el('div', { class: 'cw-name' }, [
@@ -94,7 +94,7 @@ function row(t, current) {
     hp = el('div', { class: 'cw-hpbox cw-nohp', text: '—', title: tr('cw.noHp') });
   }
   for (const n of [init, hp]) n.addEventListener('click', (e) => e.stopPropagation());
-  r.addEventListener('click', () => send('turn', { id: t.id }));
+  r.addEventListener('click', () => send('select', { id: t.id }));
   r.append(init, main, hp);
   return r;
 }
@@ -135,7 +135,8 @@ function render() {
   box.classList.toggle('hidden', !usable || !s.others.length);
   if (!usable) return;
   if (!s.list.length) list.append(el('p', { class: 'cw-status', text: tr('combat.empty') }));
-  for (const t of s.list) list.append(row(t, t.id === s.turnId));
+  const sel = new Set(s.selectedIds || []);
+  for (const t of s.list) list.append(row(t, t.id === s.turnId, sel.has(t.id)));
   for (const t of s.others) {
     const b = el('div', { class: 'cw-other' }, [swatch(t.color), el('span', { class: 'cw-label', text: t.label || tr('misc.unnamed') })]);
     const inp = numInput('cw-init', null, tr('tokens.initPrompt'), (v) => { if (v !== '') send('init', { id: t.id, value: v }); });
