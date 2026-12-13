@@ -2,7 +2,7 @@
 //! Cœur natif de La Régie du MJ.
 //!
 //! Pour l'instant il se contente d'héberger l'app web existante :
-//! - fenêtre « main » = régie (déclarée dans tauri.conf.json) ;
+//! - fenêtre « main » = page d'accueil puis régie (déclarée dans tauri.conf.json) ;
 //! - fenêtres « player » (vue joueurs) et « tokens » (atelier de tokens),
 //!   créées à la demande par le frontend (src/desktop/windows.ts) ;
 //! - la synchro entre les deux passe par les événements Tauri

@@ -6,7 +6,8 @@
 
 ## Ce que fait le socle
 
-- **Coque Tauri 2** (`src-tauri/`) : une fenêtre native « régie » qui héberge
+- **Coque Tauri 2** (`src-tauri/`) : une fenêtre native qui s'ouvre sur la page
+  d'accueil (régie ou vue joueurs) et héberge
   l'app existante (`index.html` + `js/*.js`, rendu Canvas inchangé).
 - **Vue joueurs dans une fenêtre native séparée** : le bouton « Ouvrir la vue
   joueurs » crée la fenêtre `player` (déplaçable sur un 2ᵉ écran / la TV,
@@ -52,7 +53,7 @@ src-tauri/                 cœur Rust (fenêtres, futures commandes natives)
 - Les données restent dans l'IndexedDB de la webview : elles sont **séparées**
   de celles du navigateur (export JSON depuis le navigateur puis import dans
   l'app pour les récupérer). Le stockage sur disque arrive par ailleurs.
-- Testé sous Linux (WebKitGTK) uniquement ; Windows (WebView2) et macOS
-  (WKWebView) restent à éprouver.
-- La release GitHub (workflow `release.yml`) publie toujours la version
-  `serve.py` ; l'empaquetage de l'app de bureau n'y est pas encore branché.
+- Cible : Linux uniquement (WebKitGTK). Windows et macOS gardent la version
+  `serve.py`.
+- Release : sur un tag `v*`, le workflow `release.yml` construit aussi
+  `…-linux-desktop.deb` et `…-linux-desktop.AppImage` (version = tag).
