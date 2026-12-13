@@ -19,3 +19,6 @@ Thumbs.db
 /dist-web/
 /src-tauri/target/
 /src-tauri/gen/
+
+# Rust
+target/
