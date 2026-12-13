@@ -21,6 +21,7 @@ import * as db from './db.js';
 import { t as tr } from './i18n.js';
 import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
+import { computeSheet } from './model/cof1-sheet.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -46,6 +47,10 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     profile: '',      // profil
     raceId: null,     // id de race / profil du pack de règles COF1 (listes déroulantes)
     profilId: null,
+    armorDef: null,   // COF1 + pack : bonus de DEF d'armure / bouclier / divers,
+    shieldDef: null,  // total des jets de Dé de vie des niveaux 2+ (bouton Calculer)
+    defMisc: null,
+    hpRolls: null,
     level: 1,
     chars: {},        // { AGI: 2, … } — modificateur (COF2) ou valeur (COF1)
     init: null,
@@ -371,6 +376,45 @@ function packSelect(key, idKey, list, label) {
   return el('label', { class: 'ctl' }, [el('span', { text: label }), sel]);
 }
 
+let calcReport = { id: null, text: '' };
+
+/** COF1 + pack : saisies utiles au calcul et bouton « Calculer d'après les règles ». */
+function rulesCalcBlock(pack) {
+  const s = editing;
+  const btn = el('button', { class: 'btn btn-small', text: tr('sheets.calc') });
+  const report = el('p', { class: 'sh-hint sh-calc-report', text: calcReport.id === s.id ? calcReport.text : '' });
+  btn.disabled = !(s.raceId && s.profilId);
+  btn.title = btn.disabled ? tr('sheets.calcNeedRace') : tr('sheets.calcTitle');
+  btn.addEventListener('click', () => {
+    const r = computeSheet(pack, s);
+    if (!r) return;
+    const hadFullHp = s.hp == null || s.hp === s.hpMax;
+    Object.assign(s, r.values);
+    if (hadFullHp) s.hp = s.hpMax;
+    const notes = [tr('sheets.calcDone', {
+      hp: `${r.detail.pv.deVie1} (d${r.detail.deVie}) + ${r.detail.pv.jets} + ${r.detail.pv.bonusCon} CON + ${r.detail.pv.effets}`,
+      def: `10 ${fmt(r.detail.def.modDex)} DEX + ${r.detail.def.armure} + ${r.detail.def.bouclier} + ${r.detail.def.divers} + ${r.detail.def.effets}`,
+    })];
+    if (r.caracsManquantes.length) notes.push(tr('sheets.calcMissingChars', { list: r.caracsManquantes.join(', ') }));
+    if (r.jetsManquants) notes.push(tr('sheets.calcMissingRolls'));
+    if (r.voiesInconnues.length) notes.push(tr('sheets.calcUnknownVoies', { list: r.voiesInconnues.join(', ') }));
+    calcReport = { id: s.id, text: notes.join('\n') };
+    onSheetEdited(true);
+    renderEditor();
+  });
+  return el('div', { class: 'sh-calc' }, [
+    el('div', { class: 'sh-grid' }, [
+      field('armorDef', { label: tr('sheets.armorDef'), num: true, ph: '+5' }),
+      field('shieldDef', { label: tr('sheets.shieldDef'), num: true, ph: '+2' }),
+      field('defMisc', { label: tr('sheets.defMisc'), num: true }),
+      field('hpRolls', { label: tr('sheets.hpRolls'), num: true }),
+    ]),
+    el('div', { class: 'sh-calc-row' }, [btn]),
+    report,
+  ]);
+}
+const fmt = (v) => (v >= 0 ? '+ ' + v : '− ' + -v);
+
 /** Paire courant / max (PV, PC, DR, PM). */
 function pool(cur, max, label, title) {
   const s = editing;
@@ -483,6 +527,8 @@ function renderEditor({ keepFocus = false } = {}) {
     ]),
     el('p', { class: 'sh-hint', text: tr('sheets.linkHint') }),
   );
+  const pack = s.edition === 'cof1' ? getPack() : null;
+  if (pack) host.append(rulesCalcBlock(pack));
 
   // --- armes
   const weapons = el('div', { class: 'sh-rows' });

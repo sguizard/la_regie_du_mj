@@ -690,6 +690,10 @@ a.btn { display: inline-block; text-decoration: none; }
 .sh-rules { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .sh-rules .floaty-sub { margin: 0; }
 .sh-rules-err { color: var(--danger); white-space: pre-line; }
+.sh-calc { display: flex; flex-direction: column; gap: 6px; border: 1px dashed var(--border); border-radius: 6px; padding: 6px; }
+.sh-calc-row { display: flex; gap: 6px; }
+.sh-calc-report { white-space: pre-line; }
+.sh-calc-report:empty { display: none; }
 .sh-rules-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .sh-rows { display: flex; flex-direction: column; gap: 4px; }
 .sh-weapon { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr auto; gap: 4px; align-items: center; }
