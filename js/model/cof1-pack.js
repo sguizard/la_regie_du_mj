@@ -11,7 +11,8 @@
 //     races:   [Race],                  // voir model/cof1.js
 //     profils: [Profil & { voiesVariantes?: [{ remplace, voie }] }],
 //     dieux:   [{ id, nom, domaine, arme, pouvoir: { source, rang, rangEffectif? } }],
-//     equipement: { armes: [], armures: [], boucliers: [] } }
+//     equipement: { armes: [], armures: [], boucliers: [] },  (+ prix optionnel)
+//     objets?: [{ id, nom, categorie, prix, note }] }        matériel, montures…
 
 import { CARACS } from './cof1.js';
 
@@ -31,6 +32,7 @@ import { CARACS } from './cof1.js';
  * @property {ProfilPack[]} profils
  * @property {Dieu[]} [dieux]
  * @property {{ armes?: object[], armures?: object[], boucliers?: object[] }} [equipement]
+ * @property {object[]} [objets]  matériel, montures… (optionnel, voir model/cof1-items.js)
  */
 
 export const PACK_FORMAT = 'regie-du-mj/cof1-rules';
@@ -92,6 +94,10 @@ export function validatePack(raw) {
     if (!Array.isArray(p.voies)) { e.push(`Profil ${p.id} : voies manquantes.`); continue; }
     for (const v of p.voies) voie(v, `Profil ${p.id}`);
     for (const vv of p.voiesVariantes ?? []) voie(vv?.voie, `Profil ${p.id} (variante)`);
+  }
+  if (raw.objets != null) {
+    if (!Array.isArray(raw.objets)) e.push('objets doit être une liste.');
+    else for (const o of raw.objets) if (typeof o?.id !== 'string' || typeof o?.nom !== 'string') e.push('Objet sans id ou sans nom.');
   }
   return { ok: e.length === 0, erreurs: e };
 }

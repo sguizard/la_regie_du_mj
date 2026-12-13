@@ -29,6 +29,8 @@ import { capTextNode, charHelp, charsHelpNode } from './cof1-captext.js';
 import { profilDuPack } from './model/cof1-pack.js';
 import { openLevelUp } from './cof1-levelup.js';
 import { sheetPoints, undoLevelUp } from './model/cof1-level.js';
+import { EQUIPABLE, inventoryEntry } from './model/cof1-items.js';
+import { openItemPicker, itemStats, catLabel } from './cof1-items-ui.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -75,6 +77,7 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     mana: null, manaMax: null,       // PM — points de mana
     voies: [],        // [{ name, rank: 0..5, caps: ['', …×5] }]
     weapons: [],      // [{ name, atk, dm, notes }]
+    items: [],        // inventaire (voir model/cof1-items.js) : { uid, itemId, nom, categorie, qte, equipe, … }
     equipment: '',
     wealth: '',
     notes: '',
@@ -98,6 +101,9 @@ export function normalizeSheet(raw) {
   s.weapons = (Array.isArray(raw?.weapons) ? raw.weapons : []).map((w) => ({
     name: w?.name || '', atk: w?.atk || '', dm: w?.dm || '', notes: w?.notes || '',
   }));
+  s.items = (Array.isArray(raw?.items) ? raw.items : [])
+    .filter((it) => it && typeof it.nom === 'string' && it.nom)
+    .map((it) => ({ ...it, uid: it.uid || uid('it'), qte: Math.max(1, Math.round(+it.qte || 1)), equipe: !!it.equipe }));
   return s;
 }
 
@@ -606,8 +612,8 @@ function rulesCalcBlock() {
   const active = calcActive(s);
   return el('div', { class: 'sh-calc' }, [
     el('div', { class: 'sh-grid' }, [
-      field('armorDef', { label: tr('sheets.armorDef'), num: true, ph: '+5' }),
-      field('shieldDef', { label: tr('sheets.shieldDef'), num: true, ph: '+2' }),
+      invLocked(field('armorDef', { label: tr('sheets.armorDef'), num: true, ph: '+5' }), 'armure'),
+      invLocked(field('shieldDef', { label: tr('sheets.shieldDef'), num: true, ph: '+2' }), 'bouclier'),
       field('defMisc', { label: tr('sheets.defMisc'), num: true }),
       field('hpRolls', { label: tr('sheets.hpRolls'), num: true }),
     ]),
@@ -615,6 +621,81 @@ function rulesCalcBlock() {
       ? (lastCalc?.id === s.id ? calcReportText(lastCalc.result) : '')
       : tr('sheets.calcNeedRace') }),
   ]);
+}
+/** Champ armure / bouclier grisé quand l'inventaire fournit la valeur. */
+function invLocked(label, cat) {
+  const r = lastCalc?.id === editing.id ? lastCalc.result : null;
+  if (r?.defDepuisInventaire?.[cat]) {
+    const inp = label.querySelector('input');
+    inp.disabled = true;
+    inp.value = String(r.detail.def[cat] ?? '');
+    label.title = tr('items.fromInventory');
+  }
+  return label;
+}
+
+/** Ouvre le catalogue ; les objets choisis vont dans l'inventaire. Depuis la
+ *  section Armes (`weapon`), l'arme ajoutée est directement équipée. */
+function pickItems({ weapon = false } = {}) {
+  const s = editing;
+  openItemPicker(s.edition === 'cof1' ? getPack() : null, (item, n) => {
+    const same = !EQUIPABLE.includes(item.categorie) && s.items.find((x) => x.itemId === item.id);
+    if (same) same.qte += n;
+    else s.items.push({ ...inventoryEntry(item, uid('it'), n), equipe: weapon && item.categorie === 'arme' });
+    saveEditingSoon();
+    renderEditor();
+  }, { categorie: weapon ? 'arme' : '' });
+}
+
+/** Inventaire structuré : objets du catalogue, quantité, équipé. */
+function inventoryBlock() {
+  const s = editing;
+  const rows = el('div', { class: 'sh-rows sh-inv' });
+  if (!s.items.length) rows.append(el('p', { class: 'sh-hint', text: tr('items.empty') }));
+  s.items.forEach((it, i) => {
+    const qte = el('input', { type: 'number', min: '1', step: '1', value: it.qte, class: 'sh-inv-qte', title: tr('items.qty') });
+    qte.addEventListener('input', () => { it.qte = Math.max(1, Math.round(+qte.value || 1)); saveEditingSoon(); });
+    let eq = null;
+    if (EQUIPABLE.includes(it.categorie)) {
+      const box = el('input', { type: 'checkbox' });
+      box.checked = it.equipe;
+      box.addEventListener('change', () => {
+        // une seule armure et un seul bouclier portés à la fois
+        if (box.checked && it.categorie !== 'arme') for (const o of s.items) if (o.categorie === it.categorie) o.equipe = false;
+        it.equipe = box.checked;
+        saveEditingSoon();
+        renderEditor();
+      });
+      eq = el('label', { class: 'sh-inv-eq', title: tr('items.equipTitle') }, [box, el('span', { text: tr('items.equip') })]);
+    }
+    const x = el('button', { class: 'tl-x', text: '✕', title: tr('sheets.remove') });
+    x.addEventListener('click', () => { s.items.splice(i, 1); saveEditingSoon(); renderEditor(); });
+    const meta = [catLabel(it.categorie), itemStats(it), it.prix].filter(Boolean).join(' · ');
+    rows.append(el('div', { class: 'sh-inv-row' + (it.equipe ? ' on' : '') }, [
+      qte,
+      el('div', { class: 'sh-inv-main' }, [
+        el('span', { class: 'sh-inv-name', text: it.nom }),
+        el('span', { class: 'sh-inv-meta', text: meta + (it.note ? ' — ' + it.note : '') }),
+      ]),
+      eq || el('span'), x,
+    ]));
+  });
+  const add = el('button', { class: 'btn btn-small', text: tr('items.open') });
+  add.addEventListener('click', () => pickItems());
+  return [rows, add];
+}
+
+/** Armes équipées, scores calculés (lecture seule). */
+function equippedWeaponsBlock() {
+  const r = lastCalc?.id === editing.id ? lastCalc.result : null;
+  if (!r?.armes?.length) return null;
+  return el('div', { class: 'sh-rows sh-eq-weapons', title: tr('items.equipped') }, r.armes.map((w) => el('div', { class: 'sh-weapon sh-weapon-calc' }, [
+    el('span', { class: 'sh-w-name', text: w.nom }),
+    el('span', { class: 'sh-w-atk', text: signed(w.score) }),
+    el('span', { class: 'sh-w-dm', text: w.dm }),
+    el('span', { class: 'sh-w-notes', text: [w.critMin < 20 ? tr('items.crit', { n: w.critMin }) : '', w.portee || ''].filter(Boolean).join(' · ') }),
+    el('span'),
+  ])));
 }
 const fmt = (v) => (v >= 0 ? '+ ' + v : '− ' + -v);
 
@@ -766,8 +847,10 @@ function renderEditor({ keepFocus = false } = {}) {
     ]));
   });
   const addW = el('button', { class: 'btn btn-small', text: tr('sheets.addWeapon') });
+  const pickW = el('button', { class: 'btn btn-small', text: tr('items.pickWeapon'), title: tr('items.pickWeaponTitle') });
+  pickW.addEventListener('click', () => pickItems({ weapon: true }));
   addW.addEventListener('click', () => { s.weapons.push({ name: '', atk: '', dm: '', notes: '' }); saveEditingSoon(); renderEditor(); });
-  host.append(el('p', { class: 'floaty-sub', text: tr('sheets.weapons') }), weapons, addW);
+  host.append(...[el('p', { class: 'floaty-sub', text: tr('sheets.weapons') }), equippedWeaponsBlock(), weapons, el('div', { class: 'sh-rules-btns' }, [pickW, addW])].filter(Boolean));
 
   // --- voies
   const voies = el('div', { class: 'sh-voies' });
@@ -818,6 +901,7 @@ function renderEditor({ keepFocus = false } = {}) {
   // --- inventaire, notes
   host.append(
     el('p', { class: 'floaty-sub', text: tr('sheets.gear') }),
+    ...inventoryBlock(),
     textarea('equipment', tr('sheets.equipment'), 4),
     field('wealth', { label: tr('sheets.wealth'), wide: true, ph: '12 pa, 30 pc' }),
     textarea('notes', tr('sheets.notes'), 4),

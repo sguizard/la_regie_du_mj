@@ -7,6 +7,8 @@
 // choisies sont les valeurs de BASE ; la fiche reçoit les valeurs FINALES
 // (mods raciaux ajoutés), comme sur la feuille papier.
 
+import { normalizeItem, inventoryEntry } from './cof1-items.js';
+/** @typedef {import('./cof1-items.js').Categorie} Categorie */
 import { CARACS, caracsManuelles } from './cof1.js';
 import { raceDuPack, profilDuPack } from './cof1-pack.js';
 
@@ -101,13 +103,14 @@ export function sheetFromWizard(pack, c) {
     level: 1,
     chars,
     voies,
-    armorDef: armure ? armure.def : null,
-    shieldDef: bouclier ? bouclier.def : null,
-    equipment: [
-      ...(Array.isArray(depart) ? depart : []),
-      ...(armure ? [`${armure.nom} (DEF +${armure.def})`] : []),
-      ...(bouclier ? [`${bouclier.nom} (DEF +${bouclier.def})`] : []),
-    ].join('\n'),
+    // armure et bouclier choisis : dans l'inventaire, équipés
+    items: /** @type {[any, Categorie][]} */ ([[armure, 'armure'], [bouclier, 'bouclier']])
+      .filter(([x]) => x)
+      .map(([x, categorie], i) => {
+        const item = /** @type {import('./cof1-items.js').Item} */ (normalizeItem({ ...x, categorie }));
+        return { ...inventoryEntry(item, `it-wiz-${Date.now().toString(36)}-${i}`), equipe: true };
+      }),
+    equipment: (Array.isArray(depart) ? depart : []).join('\n'),
     notes: raciale ? `Capacité raciale — ${raciale}` : '',
   };
 }
