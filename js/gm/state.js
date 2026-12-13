@@ -31,6 +31,5 @@ export const S = {
   _lastHello: 0,
   _pillOn: false,
   notesPos: /** @type {{ left: number, top: number, width?: number, height?: number } | null} */ (null),
-  editingTpl: /** @type {TokenTemplate | null} */ (null),
   spaceHeld: false,
 };

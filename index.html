@@ -20,6 +20,7 @@
         <button id="btn-blackout" class="btn" data-i18n="topbar.hidePlayers" data-i18n-title="topbar.blackoutTitle">🚫 Masquer joueurs</button>
         <button id="btn-open-player" class="btn" data-i18n="topbar.openPlayer">Ouvrir la vue joueurs</button>
         <span id="player-status" class="pill pill-off" data-i18n="topbar.playerClosed">Vue joueurs : fermée</span>
+        <button id="btn-open-tokens" class="btn" data-i18n="topbar.openTokens" data-i18n-title="topbar.openTokensTitle">🛠 Atelier</button>
         <button id="btn-sheets" class="btn" data-i18n="sheets.button" data-i18n-title="sheets.buttonTitle">📜 Fiches PJ</button>
         <button id="btn-fit" class="btn" data-i18n="topbar.fit" data-i18n-title="topbar.fitTitle">Ajuster</button>
         <button id="btn-fullscreen" class="btn" data-i18n-title="topbar.fullscreenTitle">⛶</button>
@@ -64,6 +65,7 @@
           </select>
           <div id="tl-rows" class="tl-rows"></div>
           <button id="btn-add-token" class="btn btn-small btn-block" data-i18n="tokens.add" data-i18n-title="tokens.addTitle">+ Ajouter un token</button>
+          <button id="btn-library" class="btn btn-small btn-block" data-i18n="lib.open" data-i18n-title="lib.openTitle">📚 Bibliothèque de tokens</button>
           <div id="template-list" class="tpl-list"></div>
         </div>
       </aside>
@@ -98,51 +100,6 @@
             <button id="btn-frame-view" class="btn btn-small" data-i18n="frame.toView" data-i18n-title="frame.toViewTitle">🎯 Ma vue</button>
             <button id="btn-frame-full" class="btn btn-small" data-i18n="frame.full">🗺 Toute la carte</button>
           </div>
-        </div>
-
-        <!-- Édition d'un modèle de créature (✎ sur sa puce) -->
-        <div id="tpl-props" class="floaty hidden">
-          <h3 data-i18n="props.template">Modèle</h3>
-          <label class="ctl"><span data-i18n="props.name">Nom</span> <input id="tplp-name" type="text" maxlength="24"></label>
-          <label class="ctl"><span data-i18n="props.type">Type</span>
-            <select id="tplp-type">
-              <option value="" data-i18n="props.typeNone">—</option>
-              <option value="pnj">PNJ</option>
-              <option value="pj">PJ</option>
-            </select>
-          </label>
-          <label class="ctl"><span data-i18n="props.initiative">Initiative</span> <input id="tplp-init" type="number" step="1"></label>
-          <label class="ctl"><span data-i18n="props.def">DEF</span> <input id="tplp-def" type="number" step="1"></label>
-          <label class="ctl"><span data-i18n="props.atk">ATK</span> <input id="tplp-atk" type="text" maxlength="16" placeholder="+4 / +6"></label>
-          <label class="ctl"><span data-i18n="props.dm">DM</span> <input id="tplp-dm" type="text" maxlength="16" placeholder="1d8 + 3"></label>
-          <div class="hp-row">
-            <label class="ctl"><span data-i18n="props.color">Couleur</span> <input id="tplp-color" type="color"></label>
-            <label class="ctl"><span data-i18n="props.size">Taille</span> <input id="tplp-size" type="number" min="0.25" max="6" step="0.25"></label>
-          </div>
-
-          <p class="floaty-sub" data-i18n="props.appearance">Apparence</p>
-          <div class="tp-appearance">
-            <button id="tplp-appear-disc" class="btn btn-small" data-i18n="props.disc">Disque</button>
-            <button id="tplp-import" class="btn btn-small" data-i18n="props.importImage">Importer une image…</button>
-          </div>
-          <div id="tplp-lib-grid" class="token-lib-grid"></div>
-
-          <p class="floaty-sub" data-i18n="props.hpSection">Points de vie</p>
-          <label class="ctl"><span data-i18n="props.hpMax">PV max</span> <input id="tplp-hpmax" type="number" min="0" step="1"></label>
-          <label class="ctl"><span data-i18n="props.hpShare">PV vus par les joueurs</span>
-            <select id="tplp-hpshare">
-              <option value="off" data-i18n="props.hpShareOff">Masqués</option>
-              <option value="bar" data-i18n="props.hpShareBar">Barre seule</option>
-              <option value="full" data-i18n="props.hpShareFull">Barre + chiffres</option>
-            </select>
-          </label>
-
-          <p class="floaty-sub" data-i18n="props.conditions">États</p>
-          <div id="tplp-cond-presets" class="cond-presets"></div>
-          <div id="tplp-cond-list" class="cond-list"></div>
-
-          <button id="tplp-delete" class="btn btn-small btn-danger btn-block" data-i18n="props.deleteTemplate">Supprimer le modèle</button>
-          <button id="tplp-close" class="btn btn-small btn-block" data-i18n="props.close">Fermer</button>
         </div>
 
         <!-- Notes du MJ, propres à la carte ouverte -->
@@ -340,8 +297,34 @@
       <p data-i18n="landing.tagline">Cartes tactiques, tokens et brouillard de guerre pour vos parties en présentiel.</p>
       <button id="go-gm" class="btn btn-primary btn-lg" data-i18n="landing.openGm">Ouvrir la régie</button>
       <button id="go-player" class="btn btn-lg" data-i18n="landing.openPlayer">Ouvrir la vue joueurs</button>
+      <a id="go-tokens" class="btn btn-lg" href="tokens.html" target="mjtb_tokens" data-i18n="landing.openTokens">Atelier de tokens</a>
       <p class="landing-hint" data-i18n="landing.hint">Ouvrez la régie sur votre écran, la vue joueurs sur la TV.</p>
       <select id="lang-select-landing" class="lang-select" data-i18n-title="lang.label"></select>
+    </div>
+  </div>
+
+  <!-- ============ BIBLIOTHÈQUE DE TOKENS (poser depuis la régie) ============ -->
+  <div id="library-modal" class="modal-backdrop hidden">
+    <div class="modal lib-modal" role="dialog" aria-modal="true" aria-labelledby="lib-title">
+      <div class="lib-head">
+        <h3 id="lib-title" data-i18n="lib.title">Bibliothèque de tokens</h3>
+        <button id="lib-workshop" class="btn btn-small" data-i18n="lib.workshop" data-i18n-title="topbar.openTokensTitle">🛠 Ouvrir l'atelier</button>
+        <button id="lib-close" class="btn btn-small" data-i18n="props.close">Fermer</button>
+      </div>
+      <div class="lib-filters">
+        <input id="lib-search" class="search" type="search" data-i18n-placeholder="ws.search" autocomplete="off">
+        <select id="lib-type">
+          <option value="all" data-i18n="ws.typeAll">Tous les types</option>
+          <option value="pj" data-i18n="ws.typePj">PJ</option>
+          <option value="pnj" data-i18n="ws.typePnj">PNJ</option>
+          <option value="none" data-i18n="ws.typeNone">Sans type</option>
+        </select>
+        <select id="lib-tag"></select>
+        <label class="lib-count" data-i18n-title="lib.countTitle"><span data-i18n="ws.count">Nombre</span>
+          <input id="lib-count" type="number" min="1" max="20" step="1" value="1"></label>
+      </div>
+      <p class="lib-help" data-i18n="lib.help">Cliquez sur un token pour le poser au centre de la vue.</p>
+      <div id="lib-grid" class="ws-grid lib-grid"></div>
     </div>
   </div>
 

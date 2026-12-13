@@ -12,7 +12,7 @@ import { persistCurrentScene, broadcastTokens, thumbUrls, tokenImages, reloadAll
 import { refreshCombatAfterTokenChange } from './combat.js';
 import { pushDeletedTokens } from './fog.js';
 import { markDmValidity, sortedTokens, tokenListRow } from './token-list.js';
-import { setTplPropsOpen } from './templates.js';
+import { notifyLibrary } from './templates.js';
 
 /** Supprime des tokens (par ids) en enregistrant l'action pour Ctrl+Z. */
 export async function deleteTokens(ids) {
@@ -87,7 +87,6 @@ export async function duplicateSelectedTokens() {
 export function openTokenProps(t) {
   S.stage.selectOnly(t.id);
   $('#multi-props').classList.add('hidden');
-  setTplPropsOpen(false);
   $('#tp-label').value = t.label || '';
   $('#tp-type').value = t.type === 'pj' || t.type === 'pnj' ? t.type : '';
   $('#tp-init').value = t.initiative ?? '';
@@ -113,7 +112,7 @@ const CONDITION_PRESETS = ['☠️', '😵', '💤', '🔥', '🩸', '⬇️', '
 
 /** Éditeur d'états, pour une cible quelconque : un token de la scène comme un
  *  modèle de créature. `onChange` enregistre et redessine, à charge de l'appelant. */
-export function renderConditionsInto(presetHost, listHost, target, onChange) {
+function renderConditionsInto(presetHost, listHost, target, onChange) {
   if (!presetHost || !listHost) return;
   presetHost.innerHTML = '';
   listHost.innerHTML = '';
@@ -326,7 +325,7 @@ export function renderTokenList() {
 // ---------------------------------------------------------------- apparence du token sélectionné
 /** Grille de la bibliothèque d'images, pour une cible quelconque : un token de la
  *  scène comme un modèle. `onChange` enregistre et redessine. */
-export function renderAppearanceInto(host, target, onChange) {
+function renderAppearanceInto(host, target, onChange) {
   if (!host) return;
   host.innerHTML = '';
   const sel = target;
@@ -346,6 +345,7 @@ export function renderAppearanceInto(host, target, onChange) {
       e.stopPropagation();
       if (!(await askConfirm(tr('appearance.confirmRemoveLib', { name: t.name })))) return;
       await db.del('tokenLibrary', t.id);
+      notifyLibrary();
       tokenImages.delete(t.id);
       for (const tk of S.stage.tokens) if (tk.imageRef === t.id) tk.imageRef = null;
       await afterTokenEdit();

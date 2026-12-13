@@ -5,6 +5,23 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **Atelier de tokens, dans une fenêtre séparée** (`tokens.html`, bouton **🛠 Atelier**
+  de la régie ou depuis l'accueil) : bibliothèque de tokens avec recherche (nom,
+  étiquettes, notes) et filtres par type et étiquette ; création d'un token par image
+  déposée ; cadrage de l'image (glisser, molette, fond) avec aperçu tel que sur la
+  carte ; caractéristiques CO (initiative, DEF, ATK, DM, PV), états, étiquettes et
+  notes du MJ ; duplication. Recadrer une image met à jour les tokens déjà posés.
+- **Bibliothèque de tokens dans la régie** (bouton **📚**) : on y choisit un token et le
+  nombre d'exemplaires, posés en carré au centre de la vue et numérotés à la suite
+  (« Gobelin 3 », « Gobelin 4 »…). L'atelier peut aussi poser directement sur la carte
+  ouverte dans la régie.
+- **Annuler dans l'atelier (Ctrl+Z ou ↶ Annuler)** : modification des champs, cadrage,
+  changement d'image, création, duplication et suppression de token ou d'image. Une
+  saisie continue compte pour une seule étape.
+- L'atelier s'ouvre dans une **vraie fenêtre séparée** (et non un onglet), que l'on
+  peut placer sur un autre écran.
+- La sauvegarde JSON conserve l'image d'origine et le cadrage des tokens, ainsi que
+  les étiquettes et notes des modèles.
 - **Fiches de personnage Chroniques Oubliées** (bouton **📜 Fiches PJ** en haut) : identité
   (joueur·se, race / peuple, profil, niveau), caractéristiques (COF 1re éd., par défaut :
   FOR, DEX, CON, INT, SAG, CHA, modificateur calculé ; COF 2e éd. : AGI, CON, FOR, PER,
@@ -19,6 +36,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   des tokens ouvre la fiche liée.
 
 ### Modifié
+- Le panneau ✎ d'édition des modèles disparaît de la régie : **✎** sur une puce ouvre
+  désormais ce modèle dans l'atelier de tokens.
 - **Le code de la régie est découpé en modules** : l'ancien `js/gm.js` (2 700 lignes,
   état global) devient un point d'entrée et 15 modules `js/gm/*.js` (scène, combat,
   brouillard, tokens…), avec l'état partagé dans un seul objet. La logique sans

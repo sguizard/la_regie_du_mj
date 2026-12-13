@@ -16,7 +16,7 @@ import { wireToolbar, wireWheelNumbers } from './gm/toolbar.js';
 import { wireCombat, renderInitiativeBar } from './gm/combat.js';
 import { wireMultiProps, refreshAfterSheetEdit, wireSheetLink, renderTokenList } from './gm/tokens.js';
 import { wireCanvas } from './gm/canvas.js';
-import { wireTplProps } from './gm/templates.js';
+import { wireLibrary } from './gm/templates.js';
 import { wireKeyboard } from './gm/keyboard.js';
 
 // ---------------------------------------------------------------- init
@@ -35,11 +35,11 @@ export async function initGM() {
   wireSidebar();
   wireToolbar();
   wireMultiProps();
-  wireTplProps();
   wireCanvas();
   wireKeyboard();
   wireWheelNumbers();
   wireCombat();
+  wireLibrary();
   await sheets.initSheets({
     getTokens: () => (S.stage.scene ? S.stage.tokens : []),
     onTokensChanged: refreshAfterSheetEdit,

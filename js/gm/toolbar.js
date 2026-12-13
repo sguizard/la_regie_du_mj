@@ -14,7 +14,7 @@ import { toggleNotes, setNotesOpen, addNote } from './notes.js';
 import { bulkFog, fogUndo } from './fog.js';
 import { afterTokenEdit, renderAppearance, setAppearance, closeAppearanceMenu, duplicateSelectedTokens, deleteTokens } from './tokens.js';
 import { markDmValidity } from './token-list.js';
-import { persistTpl, renderTplAppearance, saveTokenAsTemplate, setTplPropsOpen } from './templates.js';
+import { notifyLibrary, saveTokenAsTemplate } from './templates.js';
 
 // ---------------------------------------------------------------- barre d'outils
 export function wireToolbar() {
@@ -85,14 +85,8 @@ export function wireToolbar() {
   $('#file-token').addEventListener('change', async (e) => {
     const created = await importTokens([...e.target.files]);
     e.target.value = '';
+    if (created.length) notifyLibrary();
     await reloadAll();
-    // Le même champ fichier sert aux deux panneaux : sans cet aiguillage, une
-    // image importée depuis l'édition d'un modèle irait au token sélectionné.
-    if (S.editingTpl) {
-      if (created[0]) { S.editingTpl.imageRef = created[0].id; await persistTpl(); }
-      renderTplAppearance();
-      return;
-    }
     const t = selectedToken();
     if (t && created[0]) { t.imageRef = created[0].id; await afterTokenEdit(); }
     renderAppearance();
@@ -221,7 +215,6 @@ export function toggleConfig() {
 export function closeFloaties() {
   setConfigOpen(false);
   setNotesOpen(false);
-  setTplPropsOpen(false);
 }
 
 export function syncGridPanel() {
