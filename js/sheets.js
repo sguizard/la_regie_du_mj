@@ -18,10 +18,17 @@
 
 import { $, el, uid, debounce } from './util.js';
 import * as db from './db.js';
-import { t as tr } from './i18n.js';
+import { t as tr, initI18n, applyI18n, getLang, setLang, availableLangs } from './i18n.js';
+import { Bus } from './sync.js';
+import { askConfirm } from './gm/ui.js';
 import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
-import { computeSheet } from './model/cof1-sheet.js';
+import { computeSheet, voieParNom } from './model/cof1-sheet.js';
+import { openWizard } from './cof1-wizard.js';
+import { capTextNode, charHelp, charsHelpNode } from './cof1-captext.js';
+import { profilDuPack } from './model/cof1-pack.js';
+import { openLevelUp } from './cof1-levelup.js';
+import { sheetPoints, undoLevelUp } from './model/cof1-level.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -51,7 +58,8 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     shieldDef: null,  // total des jets de Dé de vie des niveaux 2+ (bouton Calculer)
     defMisc: null,
     hpRolls: null,
-    forced: {},       // COF1 + pack : champs calculés saisis à la main ({ def: true }…)
+    forced: {},
+    levels: [],       // historique des montées de niveau (voir model/cof1-level.js)       // COF1 + pack : champs calculés saisis à la main ({ def: true }…)
     level: 1,
     chars: {},        // { AGI: 2, … } — modificateur (COF2) ou valeur (COF1)
     init: null,
@@ -81,6 +89,7 @@ export function normalizeSheet(raw) {
   if (!s.id) s.id = base.id;
   s.chars = { ...(raw?.chars || {}) };
   s.forced = { ...(raw?.forced || {}) };
+  s.levels = Array.isArray(raw?.levels) ? raw.levels : [];
   s.voies = (Array.isArray(raw?.voies) ? raw.voies : []).map((v) => ({
     name: v?.name || '',
     rank: Math.max(0, Math.min(VOIE_RANKS, Math.round(+v?.rank || 0))),
@@ -137,6 +146,83 @@ export function getSheet(id) { return sheets.find((s) => s.id === id) || null; }
 async function saveSheet(s) {
   s.updatedAt = Date.now();
   await db.put('sheets', s);
+  bus?.send({ t: MSG_SHEET, id: s.id, from: INSTANCE });
+}
+
+// ---------------------------------------------------------------- fenêtre séparée
+// Une fiche peut s'ouvrir seule dans sheet.html?id=… (fenêtre « mjtb_sheet »).
+// Les deux fenêtres lisent la même base ; chaque enregistrement est annoncé par
+//   { t:'sheetSaved', id, from, deleted? }
+// et l'autre fenêtre relit la fiche (la régie réaligne alors les tokens liés).
+export const MSG_SHEET = 'sheetSaved';
+export const SHEET_WINDOW_NAME = 'mjtb_sheet';
+const SHEET_WINDOW_FEATURES = 'popup,width=900,height=1000';
+const INSTANCE = uid('win');
+let bus = null;           // canal de synchro (régie : celui de la régie ; fenêtre : le sien)
+let standalone = false;   // vrai dans sheet.html
+
+/** Ouvre (ou ramène devant) la fenêtre séparée sur une fiche. */
+export function openSheetWindow(id) {
+  const w = window.open(`sheet.html?id=${encodeURIComponent(id)}`, SHEET_WINDOW_NAME, SHEET_WINDOW_FEATURES);
+  w?.focus?.();
+  return w;
+}
+
+/** Une autre fenêtre a enregistré (ou supprimé) une fiche : on la relit. */
+async function onRemoteSheet(m) {
+  if (!m?.id || m.from === INSTANCE) return;
+  const row = m.deleted ? null : await db.get('sheets', m.id);
+  const fresh = row ? normalizeSheet(row) : null;
+  const i = sheets.findIndex((x) => x.id === m.id);
+  // on garde le même objet : les champs déjà affichés y restent branchés
+  if (fresh && i >= 0) Object.assign(sheets[i], fresh);
+  else if (fresh) sheets.push(fresh);
+  else if (i >= 0) sheets.splice(i, 1);
+  sheets.sort(byName);
+  const wasEditing = editing?.id === m.id;
+  if (wasEditing) editing = fresh ? getSheet(m.id) : null;
+  if (!standalone && ctx) {
+    let changed = false;
+    for (const t of ctx.getTokens()) {
+      if (t.sheetId !== m.id) continue;
+      if (!fresh) { delete t.sheetId; changed = true; } else if (applySheetToToken(fresh, t)) changed = true;
+    }
+    if (changed) ctx.onTokensChanged();
+  }
+  renderList();
+  if (wasEditing) {
+    const host = $('#sheets-editor');
+    const typing = document.hasFocus() && !!host?.contains(document.activeElement);
+    renderEditor({ keepFocus: !!typing });
+  }
+  if (standalone) updateWindowTitle();
+}
+
+function updateWindowTitle() {
+  document.title = (editing?.name || tr('misc.unnamed')) + ' — ' + tr('sheets.title');
+}
+
+/** Point d'entrée de sheet.html : une seule fiche, synchronisée avec la régie. */
+export async function initSheetWindow() {
+  initI18n();
+  applyI18n(document);
+  standalone = true;
+  document.body.classList.add('sheet-window');
+  const sel = $('#lang-select');
+  if (sel) {
+    for (const l of availableLangs()) sel.append(el('option', { value: l, text: { fr: 'Français', en: 'English', es: 'Español' }[l] || l.toUpperCase() }));
+    sel.value = getLang();
+    sel.addEventListener('change', () => setLang(sel.value));
+  }
+  ctx = { getTokens: () => [], onTokensChanged: () => {}, askConfirm };
+  await db.openDB();
+  bus = new Bus();
+  bus.on(MSG_SHEET, onRemoteSheet);
+  sheets = (await db.getAll('sheets')).map(normalizeSheet).sort(byName);
+  editing = getSheet(new URLSearchParams(location.search).get('id'));
+  window.addEventListener('langchange', () => { applyI18n(document); renderEditor(); updateWindowTitle(); });
+  renderEditor();
+  updateWindowTitle();
 }
 const saveDebounced = debounce(() => editing && saveSheet(editing), 250);
 /** Toute modification de la fiche ouverte : recalcul COF1 puis enregistrement différé. */
@@ -154,6 +240,8 @@ function saveEditingSoon() {
  */
 export async function initSheets(c) {
   ctx = c;
+  bus = c.bus || null;
+  bus?.on(MSG_SHEET, onRemoteSheet);
   await reloadSheets();
   $('#btn-sheets').addEventListener('click', () => toggleSheetsPanel());
   $('#sheets-close').addEventListener('click', () => setSheetsOpen(false));
@@ -264,9 +352,22 @@ async function createSheet() {
   $('#sheets-editor [data-field="name"]')?.select();
 }
 
+/** Nouvelle fiche à partir des choix de l'assistant de création COF1. */
+async function createFromWizard(fields) {
+  const s = normalizeSheet({ ...blankSheet('cof1'), ...fields });
+  sheets.push(s);
+  sheets.sort(byName);
+  editing = s;
+  autoCalc();
+  await saveSheet(s);
+  renderList();
+  renderEditor();
+}
+
 async function deleteSheet(s) {
   if (!(await ctx.askConfirm(tr('sheets.confirmDelete', { name: s.name || tr('misc.unnamed') })))) return;
   await db.del('sheets', s.id);
+  bus?.send({ t: MSG_SHEET, id: s.id, from: INSTANCE, deleted: true });
   sheets = sheets.filter((x) => x !== s);
   if (editing === s) editing = null;
   let changed = false;
@@ -319,7 +420,11 @@ function renderRules() {
   const imp = el('button', { class: 'btn btn-small', text: tr(sum ? 'sheets.rulesReplace' : 'sheets.rulesImport') });
   imp.addEventListener('click', () => file.click());
   const buttons = [imp, file];
+  /** @type {HTMLElement|null} */
+  let wiz = null;
   if (sum) {
+    wiz = el('button', { class: 'btn btn-small btn-primary btn-block', text: tr('wiz.open') });
+    wiz.addEventListener('click', () => openWizard(getPack(), createFromWizard));
     const rm = el('button', { class: 'btn btn-small', text: tr('sheets.rulesRemove') });
     rm.addEventListener('click', async () => {
       if (!(await ctx.askConfirm(tr('sheets.rulesConfirmRemove')))) return;
@@ -334,6 +439,7 @@ function renderRules() {
     el('p', { class: 'sh-hint', text: sum ? tr('sheets.rulesLoaded', sum) : tr('sheets.rulesNone'), title: tr('sheets.rulesHelp') }),
     rulesError ? el('p', { class: 'sh-hint sh-rules-err', text: rulesError }) : null,
     el('div', { class: 'sh-rules-btns' }, buttons),
+    wiz,
   ].filter(Boolean));
 }
 
@@ -457,6 +563,43 @@ function calcReportText(r) {
   return notes.join('\n');
 }
 
+/** Capacités dont le texte est déplié dans la fiche (« voieId/rang »). */
+const openCaps = new Set();
+/** Encart de description des carac. déplié. */
+let showCharsHelp = false;
+
+/** COF1 + pack : points de capacité, montée de niveau, annulation du dernier niveau. */
+function levelBlock() {
+  const s = editing;
+  const pts = sheetPoints(s);
+  const up = el('button', { class: 'btn btn-small btn-primary', text: tr('lvl.button') });
+  up.addEventListener('click', () => openLevelUp(getPack(), s, (fields) => {
+    Object.assign(s, fields);
+    saveEditingSoon();
+    renderList();
+    renderEditor();
+  }));
+  const btns = [up];
+  const last = s.levels[s.levels.length - 1];
+  if (last) {
+    const undo = el('button', { class: 'btn btn-small', text: tr('lvl.undo', { n: last.level }) });
+    undo.addEventListener('click', async () => {
+      if (!(await ctx.askConfirm(tr('lvl.confirmUndo', { n: last.level })))) return;
+      const f = undoLevelUp(s);
+      if (!f) return;
+      Object.assign(s, f);
+      saveEditingSoon();
+      renderList();
+      renderEditor();
+    });
+    btns.push(undo);
+  }
+  return el('div', { class: 'sh-level' }, [
+    el('p', { class: 'sh-hint' + (pts.remaining < 0 ? ' sh-rules-err' : ''), text: tr('lvl.pointsLeft', { left: pts.remaining, budget: pts.budget }) }),
+    el('div', { class: 'sh-rules-btns' }, btns),
+  ]);
+}
+
 /** COF1 + pack : saisies utiles au calcul et compte rendu. */
 function rulesCalcBlock() {
   const s = editing;
@@ -507,6 +650,7 @@ function textarea(key, label, rows = 3) {
  *  partagé a bougé, mise à jour immédiate des tokens liés sur la carte. */
 function onSheetEdited(linked) {
   saveEditingSoon();
+  if (standalone) updateWindowTitle();
   if (linked) {
     let changed = false;
     for (const t of ctx.getTokens()) if (t.sheetId === editing.id && applySheetToToken(editing, t)) changed = true;
@@ -531,12 +675,18 @@ function renderEditor({ keepFocus = false } = {}) {
   host.innerHTML = '';
   host.dataset.sheetId = editing?.id || '';
   if (!editing) {
-    host.append(el('p', { class: 'tl-empty', text: tr('sheets.pick') }));
+    host.append(el('p', { class: 'tl-empty', text: tr(standalone ? 'sheets.notFound' : 'sheets.pick') }));
     return;
   }
   const s = editing;
   const ed = EDITIONS[s.edition] || EDITIONS[DEFAULT_EDITION];
   autoCalc(); // valeurs calculées à jour avant de construire les champs
+
+  if (!standalone) {
+    const pop = el('button', { class: 'btn btn-small sh-popout', text: tr('sheets.popout'), title: tr('sheets.popoutTitle') });
+    pop.addEventListener('click', () => { saveSheet(s).then(() => openSheetWindow(s.id)); });
+    host.append(pop);
+  }
 
   // --- identité
   const edSel = el('select', { 'data-field': 'edition' });
@@ -556,6 +706,7 @@ function renderEditor({ keepFocus = false } = {}) {
   );
 
   // --- caractéristiques
+  const caracMagie = s.edition === 'cof1' && getPack() ? profilDuPack(getPack(), s.profilId)?.caracMagie ?? null : null;
   const chars = el('div', { class: 'sh-chars' });
   chars.style.gridTemplateColumns = `repeat(${ed.chars.length}, minmax(0, 1fr))`;
   for (const c of ed.chars) {
@@ -566,9 +717,16 @@ function renderEditor({ keepFocus = false } = {}) {
       if (mod) mod.textContent = signed(cof1Mod(s.chars[c]));
       saveEditingSoon();
     });
-    chars.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: c }), inp, mod]));
+    chars.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: c, title: ed.scores ? charHelp(c, caracMagie) : null }), inp, mod]));
   }
-  host.append(el('p', { class: 'floaty-sub', text: tr('sheets.chars') + (ed.scores ? '' : ` (${tr('sheets.modifiers')})`) }), chars);
+  const charsHead = el('p', { class: 'floaty-sub sh-head' }, [tr('sheets.chars') + (ed.scores ? '' : ` (${tr('sheets.modifiers')})`)]);
+  if (ed.scores) {
+    const info = el('button', { class: 'sh-cap-info' + (showCharsHelp ? ' on' : ''), text: 'ⓘ', title: tr('sheets.charsHelp') });
+    info.addEventListener('click', () => { showCharsHelp = !showCharsHelp; renderEditor(); });
+    charsHead.append(info);
+  }
+  host.append(charsHead, chars);
+  if (ed.scores && showCharsHelp) host.append(charsHelpNode(caracMagie));
 
   // --- combat
   host.append(
@@ -619,6 +777,8 @@ function renderEditor({ keepFocus = false } = {}) {
     const x = el('button', { class: 'tl-x', text: '✕', title: tr('sheets.remove') });
     x.addEventListener('click', () => { s.voies.splice(i, 1); saveEditingSoon(); renderEditor(); });
     const ranks = el('div', { class: 'sh-ranks' });
+    const packVoie = s.edition === 'cof1' && getPack() ? voieParNom(getPack(), s.profilId, v.name) : null;
+    if (packVoie?.note) ranks.append(el('p', { class: 'sh-cap-note', text: packVoie.note }));
     for (let r = 0; r < VOIE_RANKS; r++) {
       const box = el('input', { type: 'checkbox', title: tr('sheets.rank', { n: r + 1 }) });
       box.checked = v.rank > r;
@@ -630,7 +790,19 @@ function renderEditor({ keepFocus = false } = {}) {
       });
       const cap = el('input', { type: 'text', value: v.caps[r], placeholder: tr('sheets.capacity', { n: r + 1 }) });
       cap.addEventListener('input', () => { v.caps[r] = cap.value; saveEditingSoon(); });
-      ranks.append(el('div', { class: 'sh-rank' + (v.rank > r ? ' on' : '') }, [box, el('span', { class: 'sh-rank-n', text: String(r + 1) }), cap]));
+      const def = packVoie?.capacites.find((c) => c.rang === r + 1);
+      const key = `${packVoie?.id}/${r + 1}`;
+      let info = null;
+      let text = null;
+      if (def?.texte) {
+        info = el('button', { class: 'sh-cap-info' + (openCaps.has(key) ? ' on' : ''), text: 'ⓘ', title: tr('sheets.capText') });
+        info.addEventListener('click', () => {
+          if (openCaps.has(key)) openCaps.delete(key); else openCaps.add(key);
+          renderEditor();
+        });
+        if (openCaps.has(key)) text = el('div', { class: 'sh-cap-text' }, [capTextNode(def)]);
+      }
+      ranks.append(el('div', { class: 'sh-rank' + (v.rank > r ? ' on' : '') + (info ? ' has-info' : '') }, [box, el('span', { class: 'sh-rank-n', text: String(r + 1) }), cap, info, text]));
     }
     voies.append(el('div', { class: 'sh-voie' }, [el('div', { class: 'sh-voie-head' }, [name, x]), ranks]));
   });
@@ -641,6 +813,7 @@ function renderEditor({ keepFocus = false } = {}) {
     renderEditor();
   });
   host.append(el('p', { class: 'floaty-sub', text: tr('sheets.voies') }), voies, addV);
+  if (calcActive(s)) host.append(levelBlock());
 
   // --- inventaire, notes
   host.append(
@@ -650,7 +823,9 @@ function renderEditor({ keepFocus = false } = {}) {
     textarea('notes', tr('sheets.notes'), 4),
   );
 
-  const del = el('button', { class: 'btn btn-small btn-danger btn-block', text: tr('sheets.delete') });
-  del.addEventListener('click', () => deleteSheet(s));
-  host.append(del);
+  if (!standalone) {
+    const del = el('button', { class: 'btn btn-small btn-danger btn-block', text: tr('sheets.delete') });
+    del.addEventListener('click', () => deleteSheet(s));
+    host.append(del);
+  }
 }

@@ -44,6 +44,7 @@ export async function initGM() {
     getTokens: () => (S.stage.scene ? S.stage.tokens : []),
     onTokensChanged: refreshAfterSheetEdit,
     askConfirm,
+    bus: S.bus,
   });
   wireSheetLink();
   window.addEventListener('langchange', () => {
