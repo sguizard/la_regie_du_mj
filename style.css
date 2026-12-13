@@ -744,3 +744,16 @@ a.btn { display: inline-block; text-decoration: none; }
 .lvl-voie.on { border-color: var(--accent); }
 .lvl-voie .wiz-voie-cap { grid-column: 1; }
 .lvl-btns { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 4px; align-items: center; }
+.sh-rank.has-info { grid-template-columns: auto 12px 1fr auto; }
+.sh-cap-info { appearance: none; border: 1px solid var(--border); background: var(--bg); color: var(--text-dim); border-radius: 50%; width: 20px; height: 20px; padding: 0; font-size: 12px; line-height: 1; cursor: pointer; }
+.sh-cap-info:hover, .sh-cap-info.on { color: var(--accent); border-color: var(--accent); }
+.sh-cap-text { grid-column: 1 / -1; }
+.sh-cap-p { margin: 2px 0 4px; font-size: 12px; line-height: 1.4; color: var(--text); background: var(--bg); border-left: 2px solid var(--accent); padding: 4px 6px; border-radius: 3px; }
+.sh-cap-note { margin: 0 0 2px; font-size: 11px; font-style: italic; color: var(--text-dim); }
+.cap-details { font-size: 12px; margin: -2px 0 2px 8px; }
+.cap-details summary { cursor: pointer; color: var(--text-dim); }
+.lvl-voie .cap-details { grid-column: 1 / -1; margin: 2px 0 0; }
+.sh-head { display: flex; align-items: center; gap: 6px; }
+.sh-chars-help { display: flex; flex-direction: column; gap: 2px; }
+.sh-char-lbl[title] { cursor: help; }
+.sh-rules .btn { white-space: normal; height: auto; line-height: 1.3; padding-top: 4px; padding-bottom: 4px; }

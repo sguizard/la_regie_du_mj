@@ -21,8 +21,10 @@ import * as db from './db.js';
 import { t as tr } from './i18n.js';
 import { mod as cof1TableMod } from './model/cof1.js';
 import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
-import { computeSheet } from './model/cof1-sheet.js';
+import { computeSheet, voieParNom } from './model/cof1-sheet.js';
 import { openWizard } from './cof1-wizard.js';
+import { capTextNode, charHelp, charsHelpNode } from './cof1-captext.js';
+import { profilDuPack } from './model/cof1-pack.js';
 import { openLevelUp } from './cof1-levelup.js';
 import { sheetPoints, undoLevelUp } from './model/cof1-level.js';
 
@@ -479,6 +481,11 @@ function calcReportText(r) {
   return notes.join('\n');
 }
 
+/** Capacités dont le texte est déplié dans la fiche (« voieId/rang »). */
+const openCaps = new Set();
+/** Encart de description des carac. déplié. */
+let showCharsHelp = false;
+
 /** COF1 + pack : points de capacité, montée de niveau, annulation du dernier niveau. */
 function levelBlock() {
   const s = editing;
@@ -610,6 +617,7 @@ function renderEditor({ keepFocus = false } = {}) {
   );
 
   // --- caractéristiques
+  const caracMagie = s.edition === 'cof1' && getPack() ? profilDuPack(getPack(), s.profilId)?.caracMagie ?? null : null;
   const chars = el('div', { class: 'sh-chars' });
   chars.style.gridTemplateColumns = `repeat(${ed.chars.length}, minmax(0, 1fr))`;
   for (const c of ed.chars) {
@@ -620,9 +628,16 @@ function renderEditor({ keepFocus = false } = {}) {
       if (mod) mod.textContent = signed(cof1Mod(s.chars[c]));
       saveEditingSoon();
     });
-    chars.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: c }), inp, mod]));
+    chars.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: c, title: ed.scores ? charHelp(c, caracMagie) : null }), inp, mod]));
   }
-  host.append(el('p', { class: 'floaty-sub', text: tr('sheets.chars') + (ed.scores ? '' : ` (${tr('sheets.modifiers')})`) }), chars);
+  const charsHead = el('p', { class: 'floaty-sub sh-head' }, [tr('sheets.chars') + (ed.scores ? '' : ` (${tr('sheets.modifiers')})`)]);
+  if (ed.scores) {
+    const info = el('button', { class: 'sh-cap-info' + (showCharsHelp ? ' on' : ''), text: 'ⓘ', title: tr('sheets.charsHelp') });
+    info.addEventListener('click', () => { showCharsHelp = !showCharsHelp; renderEditor(); });
+    charsHead.append(info);
+  }
+  host.append(charsHead, chars);
+  if (ed.scores && showCharsHelp) host.append(charsHelpNode(caracMagie));
 
   // --- combat
   host.append(
@@ -673,6 +688,8 @@ function renderEditor({ keepFocus = false } = {}) {
     const x = el('button', { class: 'tl-x', text: '✕', title: tr('sheets.remove') });
     x.addEventListener('click', () => { s.voies.splice(i, 1); saveEditingSoon(); renderEditor(); });
     const ranks = el('div', { class: 'sh-ranks' });
+    const packVoie = s.edition === 'cof1' && getPack() ? voieParNom(getPack(), s.profilId, v.name) : null;
+    if (packVoie?.note) ranks.append(el('p', { class: 'sh-cap-note', text: packVoie.note }));
     for (let r = 0; r < VOIE_RANKS; r++) {
       const box = el('input', { type: 'checkbox', title: tr('sheets.rank', { n: r + 1 }) });
       box.checked = v.rank > r;
@@ -684,7 +701,19 @@ function renderEditor({ keepFocus = false } = {}) {
       });
       const cap = el('input', { type: 'text', value: v.caps[r], placeholder: tr('sheets.capacity', { n: r + 1 }) });
       cap.addEventListener('input', () => { v.caps[r] = cap.value; saveEditingSoon(); });
-      ranks.append(el('div', { class: 'sh-rank' + (v.rank > r ? ' on' : '') }, [box, el('span', { class: 'sh-rank-n', text: String(r + 1) }), cap]));
+      const def = packVoie?.capacites.find((c) => c.rang === r + 1);
+      const key = `${packVoie?.id}/${r + 1}`;
+      let info = null;
+      let text = null;
+      if (def?.texte) {
+        info = el('button', { class: 'sh-cap-info' + (openCaps.has(key) ? ' on' : ''), text: 'ⓘ', title: tr('sheets.capText') });
+        info.addEventListener('click', () => {
+          if (openCaps.has(key)) openCaps.delete(key); else openCaps.add(key);
+          renderEditor();
+        });
+        if (openCaps.has(key)) text = el('div', { class: 'sh-cap-text' }, [capTextNode(def)]);
+      }
+      ranks.append(el('div', { class: 'sh-rank' + (v.rank > r ? ' on' : '') + (info ? ' has-info' : '') }, [box, el('span', { class: 'sh-rank-n', text: String(r + 1) }), cap, info, text]));
     }
     voies.append(el('div', { class: 'sh-voie' }, [el('div', { class: 'sh-voie-head' }, [name, x]), ranks]));
   });

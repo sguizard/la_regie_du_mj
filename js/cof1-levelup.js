@@ -9,6 +9,8 @@ import { t as tr } from './i18n.js';
 import { lancerDeVie, mod } from './model/cof1.js';
 import { profilDuPack } from './model/cof1-pack.js';
 import { candidateVoies, canPick, picksCost, sheetPoints, applyLevelUp } from './model/cof1-level.js';
+import { voieParNom } from './model/cof1-sheet.js';
+import { capTextNode } from './cof1-captext.js';
 
 /**
  * @param {import('./model/cof1-pack.js').Pack} pack
@@ -83,10 +85,15 @@ export function openLevelUp(pack, sheet, onDone) {
       });
       const now = v.rank + taken;
       const capName = now > 0 ? v.caps?.[now - 1] : '';
+      const pv = voieParNom(pack, sheet.profilId, v.name);
+      const nextDef = pv?.capacites.find((c) => c.rang === chk.rank);
       list.append(el('div', { class: 'lvl-voie' + (taken ? ' on' : '') }, [
         el('span', { class: 'wiz-voie-name', text: v.name }),
         el('span', { class: 'wiz-voie-cap', text: `${tr('lvl.rank')} ${v.rank}${taken ? ` → ${now}` : ''}${capName ? ` · ${capName}` : ''}` }),
         el('div', { class: 'lvl-btns' }, [taken ? rm : null, add]),
+        nextDef?.texte ? el('details', { class: 'cap-details' }, [
+          el('summary', { text: `${tr('lvl.rank')} ${chk.rank} : ${nextDef.nom || ''}` }), capTextNode(nextDef),
+        ]) : null,
       ]));
     });
     body.append(list, el('p', { class: 'wiz-info', text: tr('lvl.help') }));

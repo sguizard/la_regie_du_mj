@@ -11,6 +11,7 @@ import { t as tr } from './i18n.js';
 import { CARACS, mod, tirage6, repartitionValide, valeursDepuisRepartition } from './model/cof1.js';
 import { raceDuPack, profilDuPack } from './model/cof1-pack.js';
 import { WIZARD_STEPS, stepErrors, sheetFromWizard } from './model/cof1-wizard.js';
+import { capTextNode, charHelp, charsHelpNode } from './cof1-captext.js';
 
 const signed = (v) => (v >= 0 ? '+' : '') + v;
 const byNom = (a, b) => (a.nom || a.id).localeCompare(b.nom || b.id, 'fr');
@@ -118,6 +119,7 @@ export function openWizard(pack, onDone) {
 
     caracs() {
       const race = raceDuPack(pack, c.raceId);
+      const profil = profilDuPack(pack, c.profilId);
       const methods = el('div', { class: 'wiz-methods' });
       for (const m of ['manuel', 'aleatoire', 'repartition']) {
         const b = el('button', { class: 'btn btn-small' + (c.methode === m ? ' active' : ''), text: tr('wiz.method.' + m) });
@@ -158,9 +160,10 @@ export function openWizard(pack, onDone) {
         };
         inp.addEventListener('input', () => { c.caracBase[k] = inp.value === '' ? null : Math.round(+inp.value); upd(); });
         upd();
-        grid.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: k }), inp, fin]));
+        grid.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: k, title: charHelp(k, profil?.caracMagie) }), inp, fin]));
       }
-      body.append(info(tr('wiz.baseHelp')), grid);
+      body.append(info(tr('wiz.baseHelp')), grid,
+        el('details', { class: 'cap-details' }, [el('summary', { text: tr('sheets.charsHelp') }), charsHelpNode(profil?.caracMagie)]));
     },
 
     capacites() {
@@ -181,6 +184,9 @@ export function openWizard(pack, onDone) {
           el('span', { class: 'wiz-voie-name', text: v.nom || v.id }),
           el('span', { class: 'wiz-voie-cap', text: cap?.nom ? `${tr('wiz.rank1')} : ${cap.nom}` : '' }),
         ]));
+        if (cap?.texte) {
+          list.append(el('details', { class: 'cap-details' }, [el('summary', { text: tr('sheets.capText') }), capTextNode(cap)]));
+        }
       }
       body.append(list);
     },
