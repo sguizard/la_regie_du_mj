@@ -44,6 +44,8 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     player: '',
     people: '',       // peuple (COF2) / race (COF1)
     profile: '',      // profil
+    raceId: null,     // id de race / profil du pack de règles COF1 (listes déroulantes)
+    profilId: null,
     level: 1,
     chars: {},        // { AGI: 2, … } — modificateur (COF2) ou valeur (COF1)
     init: null,
@@ -300,6 +302,7 @@ function renderRules() {
     const res = await importPackFile(f);
     rulesError = res.ok ? '' : tr('sheets.rulesError', { errors: res.erreurs.slice(0, 5).join('\n') });
     renderRules();
+    if (res.ok) renderEditor();
   });
   const imp = el('button', { class: 'btn btn-small', text: tr(sum ? 'sheets.rulesReplace' : 'sheets.rulesImport') });
   imp.addEventListener('click', () => file.click());
@@ -310,6 +313,7 @@ function renderRules() {
       if (!(await ctx.askConfirm(tr('sheets.rulesConfirmRemove')))) return;
       removePack();
       renderRules();
+      renderEditor();
     });
     buttons.push(rm);
   }
@@ -334,6 +338,37 @@ function field(key, { label, num = false, wide = false, ph = '', maxlength } = {
     onSheetEdited(LINK.some(([, sk]) => sk === key));
   });
   return el('label', { class: 'ctl' + (wide ? ' sh-wide' : '') }, [el('span', { text: label }), inp]);
+}
+
+/**
+ * Race ou profil : liste déroulante du pack de règles COF1 s'il est chargé (la
+ * fiche garde le nom affiché dans `key` et l'identifiant du pack dans `idKey`),
+ * sinon champ libre. Une valeur saisie avant l'import reste proposée.
+ * @param {'people'|'profile'} key @param {'raceId'|'profilId'} idKey @param {'races'|'profils'} list
+ */
+function packSelect(key, idKey, list, label) {
+  const s = editing;
+  const pack = s.edition === 'cof1' ? getPack() : null;
+  if (!pack) return field(key, { label });
+  const items = [...pack[list]].sort((a, b) => (a.nom || a.id).localeCompare(b.nom || b.id, 'fr'));
+  const sel = el('select', { 'data-field': key });
+  sel.append(el('option', { value: '', text: '—' }));
+  for (const it of items) sel.append(el('option', { value: it.id, text: it.nom || it.id }));
+  const known = items.find((it) => it.id === s[idKey]) || items.find((it) => (it.nom || it.id) === s[key]);
+  if (known) sel.value = known.id;
+  else if (s[key]) {
+    sel.append(el('option', { value: '__free', text: s[key] }));
+    sel.value = '__free';
+  }
+  sel.addEventListener('change', () => {
+    if (sel.value === '__free') return;
+    const it = items.find((x) => x.id === sel.value);
+    s[idKey] = it ? it.id : null;
+    s[key] = it ? (it.nom || it.id) : '';
+    onSheetEdited(false);
+    renderListSoon();
+  });
+  return el('label', { class: 'ctl' }, [el('span', { text: label }), sel]);
 }
 
 /** Paire courant / max (PV, PC, DR, PM). */
@@ -407,8 +442,8 @@ function renderEditor({ keepFocus = false } = {}) {
       field('name', { label: tr('sheets.name'), wide: true }),
       field('player', { label: tr('sheets.player') }),
       el('label', { class: 'ctl' }, [el('span', { text: tr('sheets.edition') }), edSel]),
-      field('people', { label: s.edition === 'cof1' ? tr('sheets.race') : tr('sheets.people') }),
-      field('profile', { label: tr('sheets.profile') }),
+      packSelect('people', 'raceId', 'races', s.edition === 'cof1' ? tr('sheets.race') : tr('sheets.people')),
+      packSelect('profile', 'profilId', 'profils', tr('sheets.profile')),
       field('level', { label: tr('sheets.level'), num: true }),
     ]),
   );
