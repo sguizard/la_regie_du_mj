@@ -5,7 +5,7 @@
 // La régie lit la même base ; on la prévient de chaque changement par le canal
 // de synchro, et on peut lui demander de poser des tokens sur la carte ouverte.
 
-import { $, $$, el, uid, clamp, debounce, makeThumbnail, downscaleImage } from './util.js';
+import { $, $$, el, uid, clamp, debounce, makeThumbnail } from './util.js';
 import * as db from './db.js';
 import { Bus } from './sync.js';
 import { initI18n, t as tr, getLang, setLang, availableLangs } from './i18n.js';
@@ -13,9 +13,8 @@ import {
   MSG_LIBRARY, MSG_PLACE, MSG_PLACED, DEFAULT_COLOR,
   normalizeTemplate, matchesTemplate, allTags, sortTemplates,
 } from './library.js';
-import { TokenFramer, exportToken, defaultFrame } from './token-frame.js';
+import { TokenFramer, exportToken, libraryRowFromFile } from './token-frame.js';
 
-const MAX_SOURCE_SIDE = 1024;   // image d'origine conservée pour recadrer
 const CONDITION_PRESETS = ['☠️', '😵', '💤', '🔥', '🩸', '⬇️', '🕸️', '🛡️', '⚡', '🐌'];
 const LANG_NAMES = { fr: 'Français', en: 'English', es: 'Español' };
 
@@ -135,16 +134,10 @@ function baseName(file) {
 
 /** Image importée -> ligne tokenLibrary cadrée par défaut (source conservée). */
 async function createImage(file) {
-  const sourceBlob = await downscaleImage(file.slice(0, file.size, file.type), MAX_SOURCE_SIDE);
-  const bmp = await createImageBitmap(sourceBlob);
-  const frame = defaultFrame();
-  const imageBlob = await exportToken(bmp, frame);
-  bmp.close?.();
-  const thumbBlob = await makeThumbnail(imageBlob, 128);
-  const row = { id: uid('tok'), name: baseName(file), imageBlob, thumbBlob, sourceBlob, frame };
+  const row = await libraryRowFromFile(file, baseName(file));
   await db.put('tokenLibrary', row);
   images.push(row);
-  setThumb(row.id, thumbBlob);
+  setThumb(row.id, row.thumbBlob);
   return row;
 }
 

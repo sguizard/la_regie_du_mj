@@ -16,7 +16,7 @@ import { wireToolbar, wireWheelNumbers } from './gm/toolbar.js';
 import { wireCombat, renderInitiativeBar } from './gm/combat.js';
 import { wireMultiProps, refreshAfterSheetEdit, wireSheetLink, renderTokenList } from './gm/tokens.js';
 import { wireCanvas } from './gm/canvas.js';
-import { wireLibrary } from './gm/templates.js';
+import { wireLibrary, placeTemplate, notifyLibrary } from './gm/templates.js';
 import { wireKeyboard } from './gm/keyboard.js';
 
 // ---------------------------------------------------------------- init
@@ -45,6 +45,9 @@ export async function initGM() {
     onTokensChanged: refreshAfterSheetEdit,
     askConfirm,
     bus: S.bus,
+    // fiche -> token : bibliothèque relue, puis pose du modèle sur la carte ouverte
+    libraryChanged: async (changedImages = []) => { notifyLibrary({ changedImages }); await reloadAll(); },
+    placeTemplate: (tpl, overrides) => placeTemplate(tpl, 1, overrides),
   });
   wireSheetLink();
   window.addEventListener('langchange', () => {

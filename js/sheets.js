@@ -31,6 +31,8 @@ import { openLevelUp } from './cof1-levelup.js';
 import { sheetPoints, undoLevelUp } from './model/cof1-level.js';
 import { EQUIPABLE, inventoryEntry } from './model/cof1-items.js';
 import { openItemPicker, itemStats, catLabel } from './cof1-items-ui.js';
+import { libraryRowFromFile } from './token-frame.js';
+import { MSG_LIBRARY, DEFAULT_COLOR, normalizeTemplate, openTokensWindow } from './library.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -52,6 +54,7 @@ export function blankSheet(edition = DEFAULT_EDITION) {
     edition,
     name: '',
     player: '',
+    portraitRef: null, // image du portrait : id d'une ligne du store `tokenLibrary`
     people: '',       // peuple (COF2) / race (COF1)
     profile: '',      // profil
     raceId: null,     // id de race / profil du pack de règles COF1 (listes déroulantes)
@@ -162,6 +165,10 @@ async function saveSheet(s) {
 // et l'autre fenêtre relit la fiche (la régie réaligne alors les tokens liés).
 export const MSG_SHEET = 'sheetSaved';
 export const SHEET_WINDOW_NAME = 'mjtb_sheet';
+//   { t:'sheetToken', sheetId, tplId }   fenêtre -> régie : poser / mettre à jour le token
+//   { t:'sheetTokenDone', sheetId, result }  régie -> fenêtre : 'placed' | 'updated' | 'noScene' | 'error'
+const MSG_SHEET_TOKEN = 'sheetToken';
+const MSG_SHEET_TOKEN_DONE = 'sheetTokenDone';
 const SHEET_WINDOW_FEATURES = 'popup,width=900,height=1000';
 const INSTANCE = uid('win');
 let bus = null;           // canal de synchro (régie : celui de la régie ; fenêtre : le sien)
@@ -224,6 +231,11 @@ export async function initSheetWindow() {
   await db.openDB();
   bus = new Bus();
   bus.on(MSG_SHEET, onRemoteSheet);
+  bus.on(MSG_SHEET_TOKEN_DONE, (m) => {
+    if (m?.sheetId !== editing?.id) return;
+    portraitMsg = tr('portrait.' + m.result);
+    renderEditor();
+  });
   sheets = (await db.getAll('sheets')).map(normalizeSheet).sort(byName);
   editing = getSheet(new URLSearchParams(location.search).get('id'));
   window.addEventListener('langchange', () => { applyI18n(document); renderEditor(); updateWindowTitle(); });
@@ -248,6 +260,12 @@ export async function initSheets(c) {
   ctx = c;
   bus = c.bus || null;
   bus?.on(MSG_SHEET, onRemoteSheet);
+  // la fenêtre séparée demande de créer / mettre à jour le token d'une fiche
+  bus?.on(MSG_SHEET_TOKEN, async (m) => {
+    const tpl = m?.tplId && await db.get('templates', m.tplId);
+    const result = tpl ? await tokenForSheet(normalizeTemplate(tpl)) : 'error';
+    bus.send({ t: MSG_SHEET_TOKEN_DONE, sheetId: m.sheetId, result });
+  });
   await reloadSheets();
   $('#btn-sheets').addEventListener('click', () => toggleSheetsPanel());
   $('#sheets-close').addEventListener('click', () => setSheetsOpen(false));
@@ -647,6 +665,133 @@ function pickItems({ weapon = false } = {}) {
   }, { categorie: weapon ? 'arme' : '' });
 }
 
+// ---------------------------------------------------------------- portrait et token
+// Le portrait est une image de la bibliothèque de tokens (store `tokenLibrary`,
+// source conservée + version cadrée en disque) : il part donc avec les
+// sauvegardes et le dossier de campagne comme les autres images, et sert tel
+// quel d'image au token du PJ. « Créer le token » enregistre un modèle lié à la
+// fiche (sheetId) dans la bibliothèque, puis le pose sur la carte ouverte — ou
+// met à jour les tokens déjà liés.
+const portraitUrls = new Map(); // id -> objectURL de l'image affichée
+let portraitMsg = '';
+
+async function portraitUrl(id) {
+  if (portraitUrls.has(id)) return portraitUrls.get(id);
+  const row = await db.get('tokenLibrary', id);
+  const blob = row?.sourceBlob || row?.imageBlob;
+  const url = blob ? URL.createObjectURL(blob) : null;
+  if (url) portraitUrls.set(id, url);
+  return url;
+}
+
+/** Modèle de bibliothèque lié à la fiche, créé ou mis à jour (non posé). */
+async function sheetTemplate(s) {
+  const old = (await db.getAll('templates')).find((t) => t.sheetId === s.id);
+  const base = normalizeTemplate(old || { id: uid('tpl'), color: DEFAULT_COLOR });
+  const tpl = {
+    ...base,
+    name: s.name || tr('misc.unnamed'),
+    type: 'pj',
+    imageRef: s.portraitRef || base.imageRef,
+    initiative: s.init ?? null,
+    def: s.def ?? null,
+    hpMax: s.hpMax || null,
+    sheetId: s.id,
+  };
+  await db.put('templates', tpl);
+  return tpl;
+}
+
+/** Régie : tokens liés mis à jour (image, valeurs), ou un nouveau token posé. */
+async function tokenForSheet(tpl) {
+  await ctx.libraryChanged?.(tpl.imageRef ? [tpl.imageRef] : []);
+  const sheet = getSheet(tpl.sheetId);
+  const linked = ctx.getTokens().filter((t) => t.sheetId === tpl.sheetId);
+  if (linked.length) {
+    for (const t of linked) {
+      if (tpl.imageRef) t.imageRef = tpl.imageRef;
+      if (sheet) applySheetToToken(sheet, t);
+    }
+    ctx.onTokensChanged();
+    return 'updated';
+  }
+  if (!ctx.placeTemplate) return 'noScene';
+  // PV courants de la fiche, pas le maximum du modèle
+  const over = sheet ? { hp: sheet.hp ?? sheet.hpMax ?? null } : {};
+  return (await ctx.placeTemplate(tpl, over)) ? 'placed' : 'noScene';
+}
+
+function portraitBlock() {
+  const s = editing;
+  const img = el('img', { class: 'sh-portrait-img', alt: '' });
+  const frame = el('div', { class: 'sh-portrait-frame' + (s.portraitRef ? '' : ' empty') }, [
+    s.portraitRef ? img : el('span', { text: '👤' }),
+  ]);
+  if (s.portraitRef) portraitUrl(s.portraitRef).then((u) => { if (u) img.src = u; });
+
+  const setPortrait = (id) => {
+    s.portraitRef = id;
+    portraitMsg = '';
+    saveEditingSoon();
+    renderEditor();
+  };
+  const file = el('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    const row = await libraryRowFromFile(f, s.name || f.name.replace(/\.[a-z0-9]+$/i, ''));
+    await db.put('tokenLibrary', row);
+    bus?.send({ t: MSG_LIBRARY, changedImages: [row.id] });
+    setPortrait(row.id);
+  });
+  const pick = el('button', { class: 'btn btn-small', text: tr(s.portraitRef ? 'portrait.change' : 'portrait.import') });
+  pick.addEventListener('click', () => file.click());
+  const btns = [pick, file];
+
+  // image d'un token lié sur la carte ouverte (régie seulement)
+  const linkedImg = ctx?.getTokens().find((t) => t.sheetId === s.id && t.imageRef && t.imageRef !== s.portraitRef)?.imageRef;
+  if (linkedImg) {
+    const b = el('button', { class: 'btn btn-small', text: tr('portrait.fromToken') });
+    b.addEventListener('click', () => setPortrait(linkedImg));
+    btns.push(b);
+  }
+  if (s.portraitRef) {
+    const rm = el('button', { class: 'btn btn-small', text: tr('portrait.remove'), title: tr('portrait.removeTitle') });
+    rm.addEventListener('click', () => setPortrait(null));
+    btns.push(rm);
+  }
+  const mk = el('button', { class: 'btn btn-small btn-primary', text: tr('portrait.makeToken'), title: tr('portrait.makeTokenTitle') });
+  mk.addEventListener('click', async () => {
+    await saveSheet(s);
+    const tpl = await sheetTemplate(s);
+    if (standalone) {
+      bus?.send({ t: MSG_LIBRARY, changedImages: tpl.imageRef ? [tpl.imageRef] : [] });
+      bus?.send({ t: MSG_SHEET_TOKEN, sheetId: s.id, tplId: tpl.id });
+      portraitMsg = tr('portrait.sent');
+    } else {
+      portraitMsg = tr('portrait.' + await tokenForSheet(tpl));
+    }
+    renderEditor();
+  });
+  btns.push(mk);
+  const reframe = el('button', { class: 'btn btn-small hidden', text: tr('portrait.reframe'), title: tr('portrait.reframeTitle') });
+  db.getAll('templates').then((all) => {
+    const tpl = all.find((t) => t.sheetId === s.id);
+    if (!tpl) return;
+    reframe.classList.remove('hidden');
+    reframe.addEventListener('click', () => openTokensWindow(tpl.id));
+  });
+  btns.push(reframe);
+
+  return el('div', { class: 'sh-portrait' }, [
+    frame,
+    el('div', { class: 'sh-portrait-side' }, [
+      el('div', { class: 'sh-rules-btns' }, btns),
+      portraitMsg ? el('p', { class: 'sh-hint', text: portraitMsg }) : null,
+    ].filter(Boolean)),
+  ]);
+}
+
 /** Inventaire structuré : objets du catalogue, quantité, équipé. */
 function inventoryBlock() {
   const s = editing;
@@ -775,6 +920,7 @@ function renderEditor({ keepFocus = false } = {}) {
   edSel.value = s.edition;
   edSel.addEventListener('change', () => { s.edition = edSel.value; saveEditingSoon(); renderEditor(); });
 
+  host.append(portraitBlock());
   host.append(
     el('div', { class: 'sh-grid sh-id' }, [
       field('name', { label: tr('sheets.name'), wide: true }),
