@@ -15,6 +15,11 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   nombre d'exemplaires, posés en carré au centre de la vue et numérotés à la suite
   (« Gobelin 3 », « Gobelin 4 »…). L'atelier peut aussi poser directement sur la carte
   ouverte dans la régie.
+- **Annuler dans l'atelier (Ctrl+Z ou ↶ Annuler)** : modification des champs, cadrage,
+  changement d'image, création, duplication et suppression de token ou d'image. Une
+  saisie continue compte pour une seule étape.
+- L'atelier s'ouvre dans une **vraie fenêtre séparée** (et non un onglet), que l'on
+  peut placer sur un autre écran.
 - La sauvegarde JSON conserve l'image d'origine et le cadrage des tokens, ainsi que
   les étiquettes et notes des modèles.
 

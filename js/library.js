@@ -27,9 +27,13 @@ export const TOKENS_WINDOW_NAME = 'mjtb_tokens';
 export const DEFAULT_COLOR = '#c0392b';
 
 /** Ouvre (ou ramène au premier plan) la fenêtre de l'atelier de tokens. */
+// Sans ces options, le navigateur ouvrirait un simple onglet : avec une taille,
+// il ouvre une vraie fenêtre, qu'on peut placer sur un autre écran.
+const TOKENS_WINDOW_FEATURES = 'popup,width=1280,height=820';
+
 export function openTokensWindow(tplId = null) {
   const url = tplId ? `${TOKENS_WINDOW_URL}?tpl=${encodeURIComponent(tplId)}` : TOKENS_WINDOW_URL;
-  const w = window.open(url, TOKENS_WINDOW_NAME);
+  const w = window.open(url, TOKENS_WINDOW_NAME, TOKENS_WINDOW_FEATURES);
   w?.focus?.();
   return w;
 }
