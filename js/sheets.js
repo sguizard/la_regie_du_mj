@@ -1,5 +1,5 @@
 // La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later
-// ===== Fiches de personnage (Chroniques Oubliées Fantasy) =====
+// ===== Fiches de personnage (Chroniques Oubliées Fantasy, 1re et 2e éd.) =====
 //
 // Une fiche vit dans son propre store IndexedDB (`sheets`), indépendante des
 // scènes : un même PJ traverse toutes les cartes de la campagne. Un token s'y
@@ -24,15 +24,17 @@ import { t as tr } from './i18n.js';
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
  *  le modificateur. COF1 : six valeurs de 3 à 20 environ, modificateur dérivé. */
 export const EDITIONS = {
-  cof2: { label: 'COF 2e éd.', chars: ['AGI', 'CON', 'FOR', 'PER', 'CHA', 'INT', 'VOL'], scores: false },
-  cof1: { label: 'COF 1re éd.', chars: ['FOR', 'DEX', 'CON', 'INT', 'SAG', 'CHA'], scores: true },
+  cof1: { label: 'COF 1re éd.', chars: ['FOR', 'DEX', 'CON', 'INT', 'SAG', 'CHA'], scores: true, recovery: 'PR' },
+  cof2: { label: 'COF 2e éd.', chars: ['AGI', 'CON', 'FOR', 'PER', 'CHA', 'INT', 'VOL'], scores: false, recovery: 'DR' },
 };
+/** Édition des nouvelles fiches : la table de Seb joue en COF1. */
+export const DEFAULT_EDITION = 'cof1';
 
 const VOIE_RANKS = 5;
 
 /** Fiche vierge. Toutes les valeurs restent saisies à la main : aucune règle de
  *  calcul (DEF = 10 + AGI + armure…) n'est appliquée pour ce premier jet. */
-export function blankSheet(edition = 'cof2') {
+export function blankSheet(edition = DEFAULT_EDITION) {
   return {
     id: uid('pc'),
     edition,
@@ -51,7 +53,7 @@ export function blankSheet(edition = 'cof2') {
     speed: '',
     hp: null, hpMax: null,           // PV
     luck: null, luckMax: null,       // PC — points de chance
-    recovery: null, recoveryMax: null, recoveryDie: '', // DR — dés de récupération
+    recovery: null, recoveryMax: null, recoveryDie: '', // PR (COF1) / DR (COF2) — récupération
     mana: null, manaMax: null,       // PM — points de mana
     voies: [],        // [{ name, rank: 0..5, caps: ['', …×5] }]
     weapons: [],      // [{ name, atk, dm, notes }]
@@ -64,7 +66,7 @@ export function blankSheet(edition = 'cof2') {
 
 /** Complète une fiche lue (sauvegarde ancienne ou import) avec les champs manquants. */
 export function normalizeSheet(raw) {
-  const base = blankSheet(EDITIONS[raw?.edition] ? raw.edition : 'cof2');
+  const base = blankSheet(EDITIONS[raw?.edition] ? raw.edition : DEFAULT_EDITION);
   const s = { ...base, ...(raw || {}) };
   if (!s.id) s.id = base.id;
   s.chars = { ...(raw?.chars || {}) };
@@ -235,7 +237,7 @@ export function openSheet(id) {
 }
 
 async function createSheet() {
-  const s = blankSheet(sheets[0]?.edition || 'cof2');
+  const s = blankSheet(sheets[0]?.edition || DEFAULT_EDITION);
   s.name = tr('sheets.newName');
   sheets.push(s);
   sheets.sort(byName);
@@ -353,7 +355,7 @@ function renderEditor({ keepFocus = false } = {}) {
     return;
   }
   const s = editing;
-  const ed = EDITIONS[s.edition] || EDITIONS.cof2;
+  const ed = EDITIONS[s.edition] || EDITIONS[DEFAULT_EDITION];
 
   // --- identité
   const edSel = el('select', { 'data-field': 'edition' });
@@ -374,6 +376,7 @@ function renderEditor({ keepFocus = false } = {}) {
 
   // --- caractéristiques
   const chars = el('div', { class: 'sh-chars' });
+  chars.style.gridTemplateColumns = `repeat(${ed.chars.length}, minmax(0, 1fr))`;
   for (const c of ed.chars) {
     const inp = el('input', { type: 'number', step: '1', value: s.chars[c] ?? '' });
     const mod = ed.scores ? el('span', { class: 'sh-mod', text: signed(cof1Mod(s.chars[c])) }) : null;
@@ -401,7 +404,7 @@ function renderEditor({ keepFocus = false } = {}) {
     el('div', { class: 'sh-grid sh-pools' }, [
       pool('hp', 'hpMax', 'PV 🔗', tr('sheets.hpTitle')),
       pool('luck', 'luckMax', 'PC', tr('sheets.luckTitle')),
-      pool('recovery', 'recoveryMax', 'DR', tr('sheets.recoveryTitle')),
+      pool('recovery', 'recoveryMax', ed.recovery, tr(ed.recovery === 'PR' ? 'sheets.recoveryTitlePR' : 'sheets.recoveryTitle')),
       pool('mana', 'manaMax', 'PM', tr('sheets.manaTitle')),
     ]),
     el('p', { class: 'sh-hint', text: tr('sheets.linkHint') }),

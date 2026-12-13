@@ -589,7 +589,7 @@ button.tl-name.tl-add { text-align: left; }
   border-radius: 5px; padding: 4px 6px; font: inherit; min-width: 0; width: 100%;
 }
 .sh-editor textarea { resize: vertical; font-size: 13px; }
-.sh-chars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.sh-chars { display: grid; gap: 6px; }
 .sh-char { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .sh-char-lbl { font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: .5px; }
 .sh-char input { text-align: center; font-weight: 600; }

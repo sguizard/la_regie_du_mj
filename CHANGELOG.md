@@ -6,9 +6,10 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Ajouté
 - **Fiches de personnage Chroniques Oubliées** (bouton **📜 Fiches PJ** en haut) : identité
-  (joueur·se, peuple, profil, niveau), caractéristiques (COF 2e éd. : AGI, CON, FOR, PER,
-  CHA, INT, VOL en modificateurs ; COF 1re éd. : six valeurs, modificateur calculé),
-  initiative, DEF, RD, attaques contact / distance / magique, PV, PC, DR, PM, armes, voies
+  (joueur·se, race / peuple, profil, niveau), caractéristiques (COF 1re éd., par défaut :
+  FOR, DEX, CON, INT, SAG, CHA, modificateur calculé ; COF 2e éd. : AGI, CON, FOR, PER,
+  CHA, INT, VOL en modificateurs), initiative, DEF, RD, attaques contact / distance /
+  magique, PV, PC, PR (DR en COF2), PM, armes, voies
   (rangs 1 à 5 cochés, une capacité par rang), inventaire, richesse et notes. Les fiches
   sont propres à la campagne, pas à une carte, et partent dans l'export JSON.
 - **Lien fiche ↔ token** : dans les propriétés d'un token, « Fiche PJ » le rattache à une
