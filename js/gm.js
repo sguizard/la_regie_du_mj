@@ -8,6 +8,10 @@ import { Stage, defaultGrid } from './stage.js';
 import { importScenes, importTokens } from './import.js';
 import { buildBackup, restoreBackup, isBackupFormat, isEmptyBackup } from './backup.js';
 import { t as tr, applyI18n } from './i18n.js';
+import * as combat from './model/combat.js';
+import { newToken, setHp, isDmLike, atkText, sortTokens, tokenMoves, removeTokens, restoreTokens } from './model/tokens.js';
+import { scenesOfDeck as filterDeckScenes, visibleSceneOrder as sceneOrder, nextSceneOrder as nextOrderIn, copyScene } from './model/scenes.js';
+import { UndoTimeline } from './model/undo.js';
 
 let stage, bus;
 let decks = [];
@@ -252,13 +256,7 @@ async function broadcastScene(includeFog) {
     push('grid', { sceneId: presentingId, grid: stage.scene.grid });
     push('frame', { sceneId: presentingId, frame: stage.scene.playerFrame ?? null });
     push('tokens', { sceneId: presentingId, tokens: structuredClone(stage.tokens) });
-    const cs = stage.scene.combat;
-    push('initiative', {
-      sceneId: presentingId,
-      on: !!(cs && cs.on && cs.showPlayers),
-      turnId: cs?.turnId ?? null,
-      round: cs?.round ?? 1,
-    });
+    push('initiative', { sceneId: presentingId, ...combat.initiativePayload(stage.scene.combat) });
     if (includeFog && stage.fog) push('fog', { sceneId: presentingId, blob: await stage.fog.toBlob() });
   }
 }
@@ -444,14 +442,12 @@ function renderSidebar() { renderDeckList(); }
 // ---------------------------------------------------------------- sélection de cartes
 /** Cartes d'un deck, filtrées par la recherche et triées comme à l'affichage. */
 function scenesOfDeck(deckId) {
-  const q = $('#search').value.trim().toLowerCase();
-  const list = scenes.filter((s) => (s.deckId ?? null) === deckId);
-  return q ? list.filter((s) => s.name.toLowerCase().includes(q)) : list;
+  return filterDeckScenes(scenes, deckId, $('#search').value);
 }
 
 /** Ordre à plat des cartes telles qu'affichées — sert de repère à la plage Maj. */
 function visibleSceneOrder() {
-  return [null, ...decks.map((d) => d.id)].flatMap((id) => scenesOfDeck(id));
+  return sceneOrder(scenes, decks, $('#search').value);
 }
 
 /** Retire de la sélection les cartes qui n'existent plus. */
@@ -713,26 +709,12 @@ async function removeDeck(deckId) {
 /** Copie d'une carte, placée en fin de son deck. `nextOrder` évite les collisions
  *  d'ordre quand on duplique plusieurs cartes du même deck d'un seul coup. */
 function sceneCopy(s, nextOrder) {
-  return {
-    id: uid('scene'),
-    kind: s.kind || 'battlemap',
-    name: `${s.name} ${tr('scene.copySuffix')}`,
-    deckId: s.deckId ?? null,
-    order: nextOrder,
-    grid: structuredClone(s.grid ?? null),
-    tokens: structuredClone(s.tokens ?? []),
-    combat: structuredClone(s.combat ?? null),
-    notes: structuredClone(s.notes ?? []),
-    imageBlob: s.imageBlob,
-    thumbBlob: s.thumbBlob,
-    fogBlob: s.fogBlob ?? null,
-  };
+  return copyScene(s, { id: uid('scene'), name: `${s.name} ${tr('scene.copySuffix')}`, order: nextOrder });
 }
 
 /** Prochain `order` libre dans un deck. */
 function nextSceneOrder(deckId) {
-  return scenes.filter((x) => (x.deckId ?? null) === deckId)
-    .reduce((m, x) => Math.max(m, x.order ?? 0), 0) + 1;
+  return nextOrderIn(scenes, deckId);
 }
 
 async function duplicateScene(id) {
@@ -1000,20 +982,15 @@ function wireWheelNumbers() {
 function combatState() {
   if (!stage.scene) return null;
   if (!stage.scene.combat) {
-    stage.scene.combat = { on: false, showPlayers: false, turnId: null, round: 1 };
+    stage.scene.combat = combat.newCombatState();
   }
   return stage.scene.combat;
 }
 
 /** Tokens ayant une initiative, triés (init décroissante, puis nom). */
-function combatants() {
-  return stage.tokens
-    .filter((t) => t.initiative != null)
-    .sort((a, b) => (b.initiative - a.initiative)
-      || (a.label || '￿').localeCompare(b.label || '￿', 'fr', { numeric: true }));
-}
+function combatants() { return combat.combatants(stage.tokens); }
 
-function isDowned(t) { return t.hpMax > 0 && (t.hp ?? t.hpMax) <= 0; }
+const isDowned = combat.isDowned;
 
 function wireCombat() {
   $('#btn-combat').addEventListener('click', () => setCombatOn(!(combatState()?.on)));
@@ -1027,13 +1004,7 @@ function wireCombat() {
  *  le suivi est actif ET « afficher aux joueurs » est coché). */
 function broadcastInitiative() {
   if (selectedId !== presentingId) return;
-  const cs = stage.scene?.combat;
-  push('initiative', {
-    sceneId: selectedId,
-    on: !!(cs && cs.on && cs.showPlayers),
-    turnId: cs?.turnId ?? null,
-    round: cs?.round ?? 1,
-  });
+  push('initiative', { sceneId: selectedId, ...combat.initiativePayload(stage.scene?.combat) });
 }
 
 function renderInitiativeBar() {
@@ -1043,8 +1014,7 @@ function renderInitiativeBar() {
   bar.classList.remove('hidden');
 
   const list = combatants();
-  if (list.length && !list.some((t) => t.id === cs.turnId)) cs.turnId = list[0].id;
-  if (!list.length) cs.turnId = null;
+  combat.revalidateTurn(cs, list);
 
   $('#init-round').textContent = tr('combat.round', { n: cs.round || 1 });
   $('#init-players').classList.toggle('active', !!cs.showPlayers);
@@ -1102,15 +1072,7 @@ async function advanceTurn(dir) {
   if (!cs || !cs.on) return;
   const list = combatants();
   if (!list.length) return;
-  let idx = list.findIndex((t) => t.id === cs.turnId);
-  if (idx < 0) {
-    idx = 0;
-  } else {
-    idx += dir;
-    if (idx >= list.length) { idx = 0; cs.round = (cs.round || 1) + 1; }
-    else if (idx < 0) { idx = list.length - 1; cs.round = Math.max(1, (cs.round || 1) - 1); }
-  }
-  cs.turnId = list[idx].id;
+  combat.advanceTurn(cs, list, dir);
   await applyTurnChange();
 }
 
@@ -1133,13 +1095,10 @@ async function applyTurnChange() {
 function refreshCombatAfterTokenChange() {
   const cs = stage.scene?.combat;
   if (!cs || !cs.on) { renderInitiativeBar(); return; }
-  const list = combatants();
-  const before = cs.turnId;
-  if (list.length && !list.some((t) => t.id === before)) cs.turnId = list[0].id;
-  if (!list.length) cs.turnId = null;
+  const changed = combat.revalidateTurn(cs, combatants());
   stage.setTurn(cs.turnId);
   renderInitiativeBar();
-  if (cs.turnId !== before) broadcastInitiative();
+  if (changed) broadcastInitiative();
 }
 
 function resetCombatUI() {
@@ -1503,6 +1462,7 @@ async function bulkFog(mode) {
   if (!stage.fog) return;
   pushFogUndo();
   if (mode === 'reveal') stage.fog.revealAll(); else stage.fog.hideAll();
+  stage.fog.commitUndo();
   stage.invalidate();
   updateFogUndoBtn();
   await commitFog();
@@ -1523,21 +1483,17 @@ function updateFogUndoBtn() {
 
 // ---------------------------------------------------------------- annulation (Ctrl+Z)
 // Timeline partagée : coups de pinceau de brouillard + suppressions de tokens.
-const undoStack = [];        // { kind:'fog' } | { kind:'del', tokens:[...] }
-const UNDO_MAX = 12;
+const undoStack = new UndoTimeline(12);
 
-function trimUndo() { while (undoStack.length > UNDO_MAX) undoStack.shift(); }
-function clearUndo() { undoStack.length = 0; }
+function clearUndo() { undoStack.clear(); }
 
 function pushFogUndo() {
   stage.fog.pushUndo();
   undoStack.push({ kind: 'fog' });
-  trimUndo();
 }
 function pushDeletedTokens(list) {
   if (!list.length) return;
-  undoStack.push({ kind: 'del', tokens: list.map((t) => structuredClone(t)) });
-  trimUndo();
+  undoStack.push({ kind: 'del', tokens: list });
 }
 
 /** Annule la dernière action annulable (brouillard ou suppression de token). */
@@ -1551,10 +1507,7 @@ async function undoLast() {
       await commitFog();
     }
   } else if (e.kind === 'del') {
-    const ids = [];
-    for (const t of e.tokens) {
-      if (!stage.tokens.some((x) => x.id === t.id)) { stage.tokens.push(structuredClone(t)); ids.push(t.id); }
-    }
+    const ids = restoreTokens(stage.tokens, e.tokens);
     if (!ids.length) return;
     stage.setSelection(ids);
     applySelectionUI();
@@ -1566,9 +1519,7 @@ async function undoLast() {
 /** Bouton ↶ de la barre d'outils : annule uniquement le brouillard. */
 async function fogUndo() {
   if (!stage.fog || !stage.fog.undo()) return;
-  for (let i = undoStack.length - 1; i >= 0; i--) {
-    if (undoStack[i].kind === 'fog') { undoStack.splice(i, 1); break; }
-  }
+  undoStack.removeLast('fog');
   stage.invalidate();
   updateFogUndoBtn();
   await commitFog();
@@ -1577,10 +1528,10 @@ async function fogUndo() {
 /** Supprime des tokens (par ids) en enregistrant l'action pour Ctrl+Z. */
 async function deleteTokens(ids) {
   const set = ids instanceof Set ? ids : new Set(ids);
-  const removed = stage.tokens.filter((t) => set.has(t.id));
+  const [kept, removed] = removeTokens(stage.tokens, set);
   if (!removed.length) return;
   pushDeletedTokens(removed);
-  stage.tokens = stage.tokens.filter((t) => !set.has(t.id));
+  stage.tokens = kept;
   for (const id of set) stage.selectedIds.delete(id);
   stage.selectedTokenId = [...stage.selectedIds].pop() ?? null;
   $('#token-props').classList.add('hidden');
@@ -1728,8 +1679,7 @@ async function afterTokenEdit() {
 }
 
 function setTokenHp(t, value) {
-  if (!(t.hpMax > 0)) return;
-  t.hp = Math.max(0, Math.round(value || 0));
+  if (!setHp(t, value)) return;
   if (stage.selectedTokenId === t.id) $('#tp-hp').value = t.hp;
   afterTokenEdit();
 }
@@ -1823,41 +1773,14 @@ function renderTokenList() {
 }
 
 // ---------------------------------------------------------------- ATK / DM
-/** Notation de dés attendue pour les dégâts : « 2d6 », « 1d8 + 3 », « 1d10-1 ». */
-const DM_RE = /^\s*\d*\s*d\s*\d+\s*(?:[+-]\s*\d+\s*)?$/i;
-
 /** Signale une saisie hors format sans jamais la refuser : en pleine partie,
  *  mieux vaut une bordure orange qu'un champ qui se vide. */
 function markDmValidity(input) {
-  const v = input.value.trim();
-  input.classList.toggle('dm-odd', v !== '' && !DM_RE.test(v));
-}
-
-/** Bonus d'attaque affiché avec son signe, comme sur une fiche de personnage.
- *  Le moins reste un tiret ASCII pour que la valeur se retape telle quelle. */
-function fmtAtk(v) {
-  return v == null ? '' : (v >= 0 ? '+' : '-') + Math.abs(v);
-}
-
-/** ATK à afficher. C'est désormais du texte libre — « +4 / +6 » pour une attaque
- *  multiple — mais les valeurs enregistrées avant ce changement sont des nombres :
- *  on les signe au vol plutôt que d'imposer une migration. */
-function atkText(v) {
-  return typeof v === 'number' ? fmtAtk(v) : (v ?? '');
+  input.classList.toggle('dm-odd', !isDmLike(input.value));
 }
 
 /** Copie triée de stage.tokens pour l'affichage (n'altère pas l'ordre de rendu). */
-function sortedTokens() {
-  const byName = (a, b) => (a.label || '￿').localeCompare(b.label || '￿', 'fr', { numeric: true });
-  const arr = [...stage.tokens];
-  if (tlSort === 'type') {
-    const rank = (t) => (t.type === 'pj' ? 0 : t.type === 'pnj' ? 1 : 2);
-    arr.sort((a, b) => rank(a) - rank(b) || byName(a, b));
-  } else {
-    arr.sort((a, b) => (b.initiative ?? -Infinity) - (a.initiative ?? -Infinity) || byName(a, b));
-  }
-  return arr;
-}
+function sortedTokens() { return sortTokens(stage.tokens, tlSort); }
 
 function tokenListRow(t) {
   const hasHp = t.hpMax > 0;
@@ -2150,7 +2073,12 @@ async function setAppearance(imageRef) {
 function broadcastTokens() {
   if (selectedId === presentingId) push('tokens', { sceneId: selectedId, tokens: structuredClone(stage.tokens) });
 }
-const broadcastTokensThrottled = throttle(broadcastTokens, 60);
+/** Pendant un glisser : seules les positions des tokens déplacés partent, au lieu
+ *  d'une copie complète de tous les tokens toutes les 60 ms. Le relâché renvoie
+ *  l'état complet (autoritatif). */
+const broadcastTokenMovesThrottled = throttle((ids) => {
+  if (selectedId === presentingId) push('tokenMoves', { sceneId: selectedId, moves: tokenMoves(stage.tokens, ids) });
+}, 40);
 const broadcastFogStroke = throttle((seg, radius, mode) => {
   if (selectedId === presentingId) push('fogStroke', { sceneId: selectedId, seg, radius, mode });
 }, 40);
@@ -2319,7 +2247,7 @@ function wireCanvas() {
         dragToken.pos = snapped;
       }
       stage.invalidate();
-      broadcastTokensThrottled();
+      broadcastTokenMovesThrottled(dragGroup ? dragGroup.map((g) => g.id) : [dragToken.id]);
     } else if (mode === 'marquee' && marqStart) {
       const w = stage.screenToWorld(p);
       stage.setMarquee({ x0: marqStart.x, y0: marqStart.y, x1: w.x, y1: w.y });
@@ -2396,6 +2324,7 @@ function wireCanvas() {
       await persistCurrentScene();
       if (selectedId === presentingId) push('grid', { sceneId: selectedId, grid: stage.scene.grid });
     } else if (finished === 'fog') {
+      stage.fog?.commitUndo();
       updateFogUndoBtn();
       await commitFog();
     } else if (finished === 'calibrate' && calStart) {
@@ -2424,24 +2353,7 @@ function wireCanvas() {
  *  pré-remplis (depuis un modèle). Le nom / les PV se règlent depuis la liste ou ⚙. */
 async function createTokenAt(worldPos, overrides = {}) {
   if (!stage.scene) return;
-  const t = {
-    id: uid('t'),
-    label: '',
-    type: null,
-    initiative: null,
-    color: '#c0392b',
-    imageRef: null,
-    sizeCells: 1,
-    visibleToPlayers: true,
-    hpMax: null,
-    hp: null,
-    hpShare: 'off',
-    ...overrides,
-    id: uid('t'),
-    pos: worldPos,
-  };
-  if (t.hpMax > 0) { if (t.hp == null) t.hp = t.hpMax; } else { t.hpMax = null; t.hp = null; }
-  if (Array.isArray(t.conditions) && !t.conditions.length) delete t.conditions;
+  const t = newToken(worldPos, overrides, () => uid('t'));
   stage.tokens.push(t);
   stage.selectOnly(t.id);
   applySelectionUI();

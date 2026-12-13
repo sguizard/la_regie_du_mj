@@ -4,6 +4,8 @@
 // Zones OPAQUES (peintes en blanc) = révélées.
 // Zones TRANSPARENTES = cachées.
 
+import { FogHistory, clampRect, strokeBounds, unionRect, rgbaToAlpha, alphaToRgba } from './model/fog-history.js';
+
 const MAX_SIDE = 2048;
 
 export class FogMask {
@@ -21,30 +23,60 @@ export class FogMask {
     this.ctx = this.canvas.getContext('2d');
     this.ctx.lineCap = 'round';
     this.ctx.lineJoin = 'round';
-    this._undo = []; // pile d'ImageData : états précédents, pour Ctrl+Z
+    this._history = new FogHistory();
+    this._before = null;   // copie du masque au début de l'action en cours (allouée au besoin)
+    this._dirty = null;    // rectangle touché par l'action en cours, px du masque
+    this._editing = false;
     // état initial : tout caché (canvas transparent)
   }
 
-  /** Mémorise l'état courant du masque avant une modification (coup de pinceau, tout révéler…). */
+  /** Début d'une action annulable (coup de pinceau, tout révéler…). Une copie GPU du
+   *  masque est prise ; seul le rectangle réellement touché sera gardé à la fin. */
   pushUndo() {
+    this.commitUndo();
+    if (!this._before) {
+      this._before = document.createElement('canvas');
+      this._before.width = this.w;
+      this._before.height = this.h;
+    }
+    const b = /** @type {CanvasRenderingContext2D} */ (this._before.getContext('2d'));
+    b.globalCompositeOperation = 'copy';
+    b.drawImage(this.canvas, 0, 0);
+    this._dirty = null;
+    this._editing = true;
+  }
+
+  /** Fin de l'action : range dans l'historique l'alpha d'avant du rectangle touché. */
+  commitUndo() {
+    if (!this._editing) return;
+    this._editing = false;
+    const r = this._dirty && clampRect(this._dirty, this.w, this.h);
+    this._dirty = null;
+    if (!r || !this._before) return;
     try {
-      this._undo.push(this.ctx.getImageData(0, 0, this.w, this.h));
-      if (this._undo.length > 12) this._undo.shift();
+      const img = this._before.getContext('2d').getImageData(r.x, r.y, r.w, r.h);
+      this._history.push({ ...r, alpha: rgbaToAlpha(img.data) });
     } catch { /* getImageData peut échouer sur de très grands canvas — on renonce à l'undo */ }
   }
 
-  get canUndo() { return this._undo.length > 0; }
+  _touch(rect) { if (this._editing) this._dirty = unionRect(this._dirty, rect); }
+
+  get canUndo() { return this._editing ? !!this._dirty || this._history.size > 0 : this._history.size > 0; }
+
+  /** Octets gardés pour l'annulation (diagnostic). */
+  get undoBytes() { return this._history.bytes; }
 
   /** Restaure l'état précédent. Renvoie false s'il n'y a rien à annuler. */
   undo() {
-    const img = this._undo.pop();
-    if (!img) return false;
+    this.commitUndo();
+    const p = this._history.pop();
+    if (!p) return false;
     this.ctx.globalCompositeOperation = 'source-over';
-    this.ctx.putImageData(img, 0, 0);
+    this.ctx.putImageData(new ImageData(alphaToRgba(p.alpha), p.w, p.h), p.x, p.y);
     return true;
   }
 
-  clearUndo() { this._undo = []; }
+  clearUndo() { this._history.clear(); this._editing = false; this._dirty = null; }
 
   /** Peint un segment de pinceau en coordonnées MONDE. mode: 'reveal' | 'hide'. */
   strokeSeg(fromWorld, toWorld, worldRadius, mode) {
@@ -63,15 +95,18 @@ export class FogMask {
     c.arc(toWorld.x * s, toWorld.y * s, Math.max(0.5, worldRadius * s), 0, Math.PI * 2);
     c.fill();
     c.globalCompositeOperation = 'source-over';
+    this._touch(strokeBounds({ x: fromWorld.x * s, y: fromWorld.y * s }, { x: toWorld.x * s, y: toWorld.y * s }, worldRadius * s));
   }
 
   revealAll() {
+    this._touch({ x: 0, y: 0, w: this.w, h: this.h });
     this.ctx.globalCompositeOperation = 'source-over';
     this.ctx.fillStyle = '#fff';
     this.ctx.fillRect(0, 0, this.w, this.h);
   }
 
   hideAll() {
+    this._touch({ x: 0, y: 0, w: this.w, h: this.h });
     this.ctx.clearRect(0, 0, this.w, this.h);
   }
 
