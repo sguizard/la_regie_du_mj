@@ -19,6 +19,7 @@
 import { $, el, uid, debounce } from './util.js';
 import * as db from './db.js';
 import { t as tr } from './i18n.js';
+import { mod as cof1TableMod } from './model/cof1.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -81,10 +82,10 @@ export function normalizeSheet(raw) {
   return s;
 }
 
-/** Modificateur COF1 : (valeur − 10) / 2, arrondi à l'inférieur. */
+/** Modificateur COF1, d'après la table du livre (voir model/cof1.js). */
 export function cof1Mod(score) {
   if (score == null || score === '' || !Number.isFinite(+score)) return null;
-  return Math.floor((+score - 10) / 2);
+  return cof1TableMod(+score);
 }
 
 const signed = (v) => (v == null || v === '' ? '' : (+v >= 0 ? '+' : '') + v);
