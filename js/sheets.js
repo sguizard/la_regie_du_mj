@@ -20,6 +20,7 @@ import { $, el, uid, debounce } from './util.js';
 import * as db from './db.js';
 import { t as tr } from './i18n.js';
 import { mod as cof1TableMod } from './model/cof1.js';
+import { getPack, packSummary, importPackFile, removePack } from './cof1-rules.js';
 
 // ---------------------------------------------------------------- modèle
 /** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
@@ -143,7 +144,7 @@ export async function initSheets(c) {
   $('#btn-sheets').addEventListener('click', () => toggleSheetsPanel());
   $('#sheets-close').addEventListener('click', () => setSheetsOpen(false));
   $('#sheets-new').addEventListener('click', () => createSheet());
-  window.addEventListener('langchange', () => { renderList(); renderEditor(); });
+  window.addEventListener('langchange', () => { renderList(); renderEditor(); renderRules(); });
 }
 
 export async function reloadSheets() {
@@ -225,7 +226,7 @@ export async function createSheetFromToken(token) {
 export function setSheetsOpen(open) {
   $('#sheets-panel').classList.toggle('hidden', !open);
   $('#btn-sheets').classList.toggle('active', open);
-  if (open) { renderList(); renderEditor(); }
+  if (open) { renderList(); renderEditor(); renderRules(); }
 }
 function toggleSheetsPanel() {
   setSheetsOpen($('#sheets-panel').classList.contains('hidden'));
@@ -281,6 +282,43 @@ function renderList() {
     row.addEventListener('click', () => { editing = s; renderList(); renderEditor(); });
     host.append(row);
   }
+}
+
+// ---------------------------------------------------------------- pack de règles COF1
+let rulesError = '';
+
+/** Encadré « Règles COF1 » sous la liste : état du pack, import, retrait. */
+function renderRules() {
+  const host = $('#sheets-rules');
+  if (!host) return;
+  host.innerHTML = '';
+  const sum = packSummary(getPack());
+  const file = el('input', { type: 'file', accept: '.json,application/json', class: 'hidden' });
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    const res = await importPackFile(f);
+    rulesError = res.ok ? '' : tr('sheets.rulesError', { errors: res.erreurs.slice(0, 5).join('\n') });
+    renderRules();
+  });
+  const imp = el('button', { class: 'btn btn-small', text: tr(sum ? 'sheets.rulesReplace' : 'sheets.rulesImport') });
+  imp.addEventListener('click', () => file.click());
+  const buttons = [imp, file];
+  if (sum) {
+    const rm = el('button', { class: 'btn btn-small', text: tr('sheets.rulesRemove') });
+    rm.addEventListener('click', async () => {
+      if (!(await ctx.askConfirm(tr('sheets.rulesConfirmRemove')))) return;
+      removePack();
+      renderRules();
+    });
+    buttons.push(rm);
+  }
+  host.append(...[
+    el('p', { class: 'floaty-sub', text: tr('sheets.rules') }),
+    el('p', { class: 'sh-hint', text: sum ? tr('sheets.rulesLoaded', sum) : tr('sheets.rulesNone'), title: tr('sheets.rulesHelp') }),
+    rulesError ? el('p', { class: 'sh-hint sh-rules-err', text: rulesError }) : null,
+    el('div', { class: 'sh-rules-btns' }, buttons),
+  ].filter(Boolean));
 }
 
 // ---------------------------------------------------------------- éditeur
