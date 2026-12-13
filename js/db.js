@@ -8,10 +8,11 @@
 //   tokenLibrary  { id, name, imageBlob, thumbBlob }
 //   templates     { id, name, color, type, initiative, def, atk, dm, sizeCells, hpMax,
 //                   hpShare, conditions, imageRef }
+//   sheets        { id, edition, name, … }  fiches de personnage (voir sheets.js)
 //   meta          { key, value }
 
 const DB_NAME = 'mj-toolboox';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let _db = null;
 
@@ -25,6 +26,7 @@ export function openDB() {
       if (!db.objectStoreNames.contains('scenes')) db.createObjectStore('scenes', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('tokenLibrary')) db.createObjectStore('tokenLibrary', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('templates')) db.createObjectStore('templates', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('sheets')) db.createObjectStore('sheets', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
     };
     req.onsuccess = () => { _db = req.result; resolve(_db); };
@@ -68,7 +70,7 @@ export async function clearStore(store) {
 }
 
 export async function clearAll() {
-  await Promise.all(['decks', 'scenes', 'tokenLibrary', 'templates', 'meta'].map(clearStore));
+  await Promise.all(['decks', 'scenes', 'tokenLibrary', 'templates', 'sheets', 'meta'].map(clearStore));
 }
 
 // ---- meta ----
