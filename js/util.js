@@ -102,6 +102,18 @@ export async function imageSize(blob) {
   return size;
 }
 
+/**
+ * Dans `root`, la molette fait défiler et ne change jamais un champ numérique.
+ * Le navigateur incrémente de lui-même un champ numérique qui a le focus quand on
+ * le survole à la molette : on lui retire le focus avant, la page défile normalement.
+ */
+export function wheelScrollsNumbers(root) {
+  root.addEventListener('wheel', (e) => {
+    const t = e.target;
+    if (t instanceof HTMLInputElement && t.type === 'number' && document.activeElement === t) t.blur();
+  }, { passive: true, capture: true });
+}
+
 /** Crée un élément avec attributs + enfants. */
 export function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);

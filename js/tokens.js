@@ -5,7 +5,7 @@
 // La régie lit la même base ; on la prévient de chaque changement par le canal
 // de synchro, et on peut lui demander de poser des tokens sur la carte ouverte.
 
-import { $, $$, el, uid, clamp, debounce, makeThumbnail } from './util.js';
+import { $, $$, el, uid, clamp, debounce, makeThumbnail, wheelScrollsNumbers } from './util.js';
 import * as db from './db.js';
 import { Bus } from './sync.js';
 import { initI18n, t as tr, getLang, setLang, availableLangs } from './i18n.js';
@@ -53,6 +53,8 @@ async function init() {
 
   wireToolbar();
   wireEditor();
+  // l'éditeur défile : la molette ne doit pas changer PV, DEF, etc. au passage
+  wheelScrollsNumbers(document);
   wireUndo();
   window.addEventListener('langchange', () => {
     updateUndoBtn();

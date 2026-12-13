@@ -1,7 +1,7 @@
 // La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later
 // ===== Régie : barre d'outils, grille, cadre joueurs =====
 
-import { $$, $, clamp, debounce } from '../util.js';
+import { $$, $, clamp, debounce, wheelScrollsNumbers } from '../util.js';
 import * as db from '../db.js';
 import { t as tr } from '../i18n.js';
 import { importTokens } from '../import.js';
@@ -139,11 +139,17 @@ export function wireToolbar() {
   });
 }
 
-/** Molette de la souris sur un champ numérique / curseur = ajuste la valeur. */
+/** Molette de la souris sur un champ numérique / curseur = ajuste la valeur.
+ *  Sauf dans les listes qu'on fait défiler (liste des tokens, fiches PJ) : là, la
+ *  molette sert à défiler, et modifier une valeur au passage serait un accident. */
+const WHEEL_SCROLL_ZONES = '#tl-rows, #sheets-panel';
+
 export function wireWheelNumbers() {
+  for (const zone of $$(WHEEL_SCROLL_ZONES)) wheelScrollsNumbers(zone);
   document.addEventListener('wheel', (e) => {
     const el = e.target;
     if (!(el instanceof HTMLInputElement) || (el.type !== 'number' && el.type !== 'range')) return;
+    if (el.closest(WHEEL_SCROLL_ZONES)) return;
     e.preventDefault();
     const step = parseFloat(el.step) || 1;
     const min = el.min === '' ? -Infinity : parseFloat(el.min);

@@ -36,6 +36,9 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
   des tokens ouvre la fiche liée.
 
 ### Modifié
+- **La molette ne modifie plus les valeurs dans la liste des tokens** (PV, DEF,
+  initiative…) ni dans les fiches PJ et l'atelier de tokens : elle fait défiler. Les
+  réglages de la barre d'outils et des panneaux gardent l'ajustement à la molette.
 - Le panneau ✎ d'édition des modèles disparaît de la régie : **✎** sur une puce ouvre
   désormais ce modèle dans l'atelier de tokens.
 - **Le code de la régie est découpé en modules** : l'ancien `js/gm.js` (2 700 lignes,
