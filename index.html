@@ -20,6 +20,7 @@
         <button id="btn-blackout" class="btn" data-i18n="topbar.hidePlayers" data-i18n-title="topbar.blackoutTitle">🚫 Masquer joueurs</button>
         <button id="btn-open-player" class="btn" data-i18n="topbar.openPlayer">Ouvrir la vue joueurs</button>
         <span id="player-status" class="pill pill-off" data-i18n="topbar.playerClosed">Vue joueurs : fermée</span>
+        <button id="btn-open-tokens" class="btn" data-i18n="topbar.openTokens" data-i18n-title="topbar.openTokensTitle">🛠 Atelier</button>
         <button id="btn-fit" class="btn" data-i18n="topbar.fit" data-i18n-title="topbar.fitTitle">Ajuster</button>
         <button id="btn-fullscreen" class="btn" data-i18n-title="topbar.fullscreenTitle">⛶</button>
         <span id="storage-usage" class="storage-usage" data-i18n-title="topbar.storageTitle"></span>
@@ -63,6 +64,7 @@
           </select>
           <div id="tl-rows" class="tl-rows"></div>
           <button id="btn-add-token" class="btn btn-small btn-block" data-i18n="tokens.add" data-i18n-title="tokens.addTitle">+ Ajouter un token</button>
+          <button id="btn-library" class="btn btn-small btn-block" data-i18n="lib.open" data-i18n-title="lib.openTitle">📚 Bibliothèque de tokens</button>
           <div id="template-list" class="tpl-list"></div>
         </div>
       </aside>
@@ -320,8 +322,34 @@
       <p data-i18n="landing.tagline">Cartes tactiques, tokens et brouillard de guerre pour vos parties en présentiel.</p>
       <button id="go-gm" class="btn btn-primary btn-lg" data-i18n="landing.openGm">Ouvrir la régie</button>
       <button id="go-player" class="btn btn-lg" data-i18n="landing.openPlayer">Ouvrir la vue joueurs</button>
+      <a id="go-tokens" class="btn btn-lg" href="tokens.html" target="mjtb_tokens" data-i18n="landing.openTokens">Atelier de tokens</a>
       <p class="landing-hint" data-i18n="landing.hint">Ouvrez la régie sur votre écran, la vue joueurs sur la TV.</p>
       <select id="lang-select-landing" class="lang-select" data-i18n-title="lang.label"></select>
+    </div>
+  </div>
+
+  <!-- ============ BIBLIOTHÈQUE DE TOKENS (poser depuis la régie) ============ -->
+  <div id="library-modal" class="modal-backdrop hidden">
+    <div class="modal lib-modal" role="dialog" aria-modal="true" aria-labelledby="lib-title">
+      <div class="lib-head">
+        <h3 id="lib-title" data-i18n="lib.title">Bibliothèque de tokens</h3>
+        <button id="lib-workshop" class="btn btn-small" data-i18n="lib.workshop" data-i18n-title="topbar.openTokensTitle">🛠 Ouvrir l'atelier</button>
+        <button id="lib-close" class="btn btn-small" data-i18n="props.close">Fermer</button>
+      </div>
+      <div class="lib-filters">
+        <input id="lib-search" class="search" type="search" data-i18n-placeholder="ws.search" autocomplete="off">
+        <select id="lib-type">
+          <option value="all" data-i18n="ws.typeAll">Tous les types</option>
+          <option value="pj" data-i18n="ws.typePj">PJ</option>
+          <option value="pnj" data-i18n="ws.typePnj">PNJ</option>
+          <option value="none" data-i18n="ws.typeNone">Sans type</option>
+        </select>
+        <select id="lib-tag"></select>
+        <label class="lib-count" data-i18n-title="lib.countTitle"><span data-i18n="ws.count">Nombre</span>
+          <input id="lib-count" type="number" min="1" max="20" step="1" value="1"></label>
+      </div>
+      <p class="lib-help" data-i18n="lib.help">Cliquez sur un token pour le poser au centre de la vue.</p>
+      <div id="lib-grid" class="ws-grid lib-grid"></div>
     </div>
   </div>
 

@@ -2,6 +2,22 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [Non publié]
+
+### Ajouté
+- **Atelier de tokens, dans une fenêtre séparée** (`tokens.html`, bouton **🛠 Atelier**
+  de la régie ou depuis l'accueil) : bibliothèque de tokens avec recherche (nom,
+  étiquettes, notes) et filtres par type et étiquette ; création d'un token par image
+  déposée ; cadrage de l'image (glisser, molette, fond) avec aperçu tel que sur la
+  carte ; caractéristiques CO (initiative, DEF, ATK, DM, PV), états, étiquettes et
+  notes du MJ ; duplication. Recadrer une image met à jour les tokens déjà posés.
+- **Bibliothèque de tokens dans la régie** (bouton **📚**) : on y choisit un token et le
+  nombre d'exemplaires, posés en carré au centre de la vue et numérotés à la suite
+  (« Gobelin 3 », « Gobelin 4 »…). L'atelier peut aussi poser directement sur la carte
+  ouverte dans la régie.
+- La sauvegarde JSON conserve l'image d'origine et le cadrage des tokens, ainsi que
+  les étiquettes et notes des modèles.
+
 ## [1.4.1] - 2026-12-04
 
 ### Ajouté
