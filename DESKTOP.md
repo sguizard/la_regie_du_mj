@@ -45,6 +45,7 @@ src/desktop/boot.ts        branchement sur Tauri (no-op hors Tauri)
 src/desktop/transport.ts   synchro par événements Tauri
 src/desktop/windows.ts     fenêtres secondaires natives (interception de window.open)
 src/desktop/fullscreen.ts  plein écran natif
+src/desktop/dragdrop.ts    fichiers glissés depuis le bureau (relayés à la page)
 src-tauri/                 cœur Rust (fenêtres, futures commandes natives)
 ```
 

@@ -7,6 +7,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { createTauriTransport, type SyncTransport } from './transport';
 import { listenNavigate, patchWindowOpen } from './windows';
 import { patchFullscreen } from './fullscreen';
+import { relayNativeFileDrops } from './dragdrop';
 
 declare global {
   interface Window {
@@ -20,5 +21,6 @@ if (isTauri()) {
   patchWindowOpen();
   listenNavigate();
   patchFullscreen();
+  relayNativeFileDrops();
   document.documentElement.classList.add('is-desktop');
 }
