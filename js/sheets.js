@@ -1,0 +1,474 @@
+// La Régie du MJ — Copyright (C) 2026 Sébastien Guizard — GPL-3.0-or-later
+// ===== Fiches de personnage (Chroniques Oubliées Fantasy, 1re et 2e éd.) =====
+//
+// Une fiche vit dans son propre store IndexedDB (`sheets`), indépendante des
+// scènes : un même PJ traverse toutes les cartes de la campagne. Un token s'y
+// rattache par `token.sheetId`.
+//
+// Synchronisation fiche ↔ token(s) — champs partagés : nom, PV, PV max, DEF,
+// initiative (+ type forcé à « PJ »). La règle est « la dernière modification
+// gagne » :
+//   - éditer la fiche réécrit tous les tokens liés de la scène ouverte ;
+//   - éditer un token (PV, DEF…) remonte dans la fiche, puis redescend vers les
+//     autres tokens liés à la même fiche ;
+//   - ouvrir une scène aligne ses tokens liés sur la fiche (les PV perdus sur
+//     une autre carte suivent donc le PJ).
+//
+// Ce module ne connaît pas la régie : gm.js lui passe des accesseurs à l'init.
+
+import { $, el, uid, debounce } from './util.js';
+import * as db from './db.js';
+import { t as tr } from './i18n.js';
+
+// ---------------------------------------------------------------- modèle
+/** Caractéristiques par édition. COF2 : sept valeurs, chacune est directement
+ *  le modificateur. COF1 : six valeurs de 3 à 20 environ, modificateur dérivé. */
+export const EDITIONS = {
+  cof1: { label: 'COF 1re éd.', chars: ['FOR', 'DEX', 'CON', 'INT', 'SAG', 'CHA'], scores: true, recovery: 'PR' },
+  cof2: { label: 'COF 2e éd.', chars: ['AGI', 'CON', 'FOR', 'PER', 'CHA', 'INT', 'VOL'], scores: false, recovery: 'DR' },
+};
+/** Édition des nouvelles fiches : la table de Seb joue en COF1. */
+export const DEFAULT_EDITION = 'cof1';
+
+const VOIE_RANKS = 5;
+
+/** Fiche vierge. Toutes les valeurs restent saisies à la main : aucune règle de
+ *  calcul (DEF = 10 + AGI + armure…) n'est appliquée pour ce premier jet. */
+export function blankSheet(edition = DEFAULT_EDITION) {
+  return {
+    id: uid('pc'),
+    edition,
+    name: '',
+    player: '',
+    people: '',       // peuple (COF2) / race (COF1)
+    profile: '',      // profil
+    level: 1,
+    chars: {},        // { AGI: 2, … } — modificateur (COF2) ou valeur (COF1)
+    init: null,
+    def: null,
+    rd: null,         // réduction des dégâts (COF2)
+    atkContact: '',
+    atkDistance: '',
+    atkMagic: '',
+    speed: '',
+    hp: null, hpMax: null,           // PV
+    luck: null, luckMax: null,       // PC — points de chance
+    recovery: null, recoveryMax: null, recoveryDie: '', // PR (COF1) / DR (COF2) — récupération
+    mana: null, manaMax: null,       // PM — points de mana
+    voies: [],        // [{ name, rank: 0..5, caps: ['', …×5] }]
+    weapons: [],      // [{ name, atk, dm, notes }]
+    equipment: '',
+    wealth: '',
+    notes: '',
+    updatedAt: Date.now(),
+  };
+}
+
+/** Complète une fiche lue (sauvegarde ancienne ou import) avec les champs manquants. */
+export function normalizeSheet(raw) {
+  const base = blankSheet(EDITIONS[raw?.edition] ? raw.edition : DEFAULT_EDITION);
+  const s = { ...base, ...(raw || {}) };
+  if (!s.id) s.id = base.id;
+  s.chars = { ...(raw?.chars || {}) };
+  s.voies = (Array.isArray(raw?.voies) ? raw.voies : []).map((v) => ({
+    name: v?.name || '',
+    rank: Math.max(0, Math.min(VOIE_RANKS, Math.round(+v?.rank || 0))),
+    caps: Array.from({ length: VOIE_RANKS }, (_, i) => v?.caps?.[i] || ''),
+  }));
+  s.weapons = (Array.isArray(raw?.weapons) ? raw.weapons : []).map((w) => ({
+    name: w?.name || '', atk: w?.atk || '', dm: w?.dm || '', notes: w?.notes || '',
+  }));
+  return s;
+}
+
+/** Modificateur COF1 : (valeur − 10) / 2, arrondi à l'inférieur. */
+export function cof1Mod(score) {
+  if (score == null || score === '' || !Number.isFinite(+score)) return null;
+  return Math.floor((+score - 10) / 2);
+}
+
+const signed = (v) => (v == null || v === '' ? '' : (+v >= 0 ? '+' : '') + v);
+
+// ---------------------------------------------------------------- lien token ↔ fiche
+// Le token stocke `hp`/`hpMax`/`def`/`initiative`/`label` ; la fiche
+// `hp`/`hpMax`/`def`/`init`/`name`. Table de correspondance :
+const LINK = [
+  ['label', 'name'],
+  ['hp', 'hp'],
+  ['hpMax', 'hpMax'],
+  ['def', 'def'],
+  ['initiative', 'init'],
+];
+
+/** Copie les champs partagés de la fiche vers le token. Renvoie true si le token a changé. */
+export function applySheetToToken(sheet, token) {
+  let changed = false;
+  for (const [tk, sk] of LINK) {
+    let v = sheet[sk] ?? null;
+    if (tk === 'label') v = (v || '').slice(0, 24);
+    if ((token[tk] ?? null) !== v) { token[tk] = v; changed = true; }
+  }
+  if (!(token.hpMax > 0)) { token.hpMax = null; token.hp = null; }
+  if (token.type !== 'pj') { token.type = 'pj'; changed = true; }
+  return changed;
+}
+
+// ---------------------------------------------------------------- état du module
+let sheets = [];          // toutes les fiches, triées par nom
+let editing = null;       // fiche ouverte dans le panneau
+let ctx = null;           // accesseurs fournis par gm.js
+
+const byName = (a, b) => (a.name || '￿').localeCompare(b.name || '￿', 'fr', { numeric: true });
+
+export function allSheets() { return sheets; }
+export function getSheet(id) { return sheets.find((s) => s.id === id) || null; }
+
+async function saveSheet(s) {
+  s.updatedAt = Date.now();
+  await db.put('sheets', s);
+}
+const saveEditingSoon = debounce(() => editing && saveSheet(editing), 250);
+
+/**
+ * @param {object} c
+ * @param {() => object[]} c.getTokens       tokens de la scène ouverte
+ * @param {() => void} c.onTokensChanged     redessine + enregistre la scène (sans repasser par pullFromTokens)
+ * @param {(msg:string) => Promise<boolean>} c.askConfirm
+ * @param {(id:string) => string|null} c.thumbUrl  vignette d'une image de la bibliothèque
+ */
+export async function initSheets(c) {
+  ctx = c;
+  await reloadSheets();
+  $('#btn-sheets').addEventListener('click', () => toggleSheetsPanel());
+  $('#sheets-close').addEventListener('click', () => setSheetsOpen(false));
+  $('#sheets-new').addEventListener('click', () => createSheet());
+  window.addEventListener('langchange', () => { renderList(); renderEditor(); });
+}
+
+export async function reloadSheets() {
+  sheets = (await db.getAll('sheets')).map(normalizeSheet).sort(byName);
+  if (editing) editing = getSheet(editing.id);
+  renderList();
+  renderEditor();
+}
+
+// ---------------------------------------------------------------- synchro avec la scène
+/** À l'ouverture d'une scène : aligne les tokens liés sur leur fiche, et
+ *  détache ceux dont la fiche a été supprimée. Renvoie true si un token a changé. */
+export function syncSceneTokens(tokens) {
+  let changed = false;
+  for (const t of tokens) {
+    if (!t.sheetId) continue;
+    const s = getSheet(t.sheetId);
+    if (!s) { delete t.sheetId; changed = true; continue; }
+    if (applySheetToToken(s, t)) changed = true;
+  }
+  return changed;
+}
+
+/** Après l'édition d'un token : remonte dans la fiche les champs partagés qui
+ *  diffèrent, puis redescend la fiche vers les autres tokens liés. */
+export function pullFromTokens(tokens) {
+  const touched = new Set();
+  for (const t of tokens) {
+    const s = t.sheetId && getSheet(t.sheetId);
+    if (!s) continue;
+    for (const [tk, sk] of LINK) {
+      const tv = t[tk] ?? null;
+      const sv = s[sk] ?? null;
+      // un nom de token tronqué à 24 caractères ne doit pas raccourcir la fiche
+      if (tk === 'label' && (sv || '').slice(0, 24) === (tv || '')) continue;
+      if (tv !== sv) { s[sk] = tv; touched.add(s); }
+    }
+  }
+  if (!touched.size) return false;
+  for (const s of touched) {
+    for (const t of tokens) if (t.sheetId === s.id) applySheetToToken(s, t);
+    saveSheet(s);
+  }
+  sheets.sort(byName);
+  renderList();
+  if (editing && touched.has(editing)) renderEditor({ keepFocus: true });
+  return true;
+}
+
+/** Lie un token à une fiche (ou le détache si `sheetId` est vide). Au moment du
+ *  lien, la fiche fait foi, sauf pour ce qu'elle n'a pas encore : un PJ créé
+ *  depuis un token garde ses PV, sa DEF, etc. */
+export async function linkToken(token, sheetId) {
+  if (!sheetId) { delete token.sheetId; return; }
+  const s = getSheet(sheetId);
+  if (!s) return;
+  let fill = false;
+  for (const [tk, sk] of LINK) {
+    if ((s[sk] == null || s[sk] === '') && token[tk] != null && token[tk] !== '') { s[sk] = token[tk]; fill = true; }
+  }
+  if (!s.atkContact && token.atk != null) { s.atkContact = String(token.atk); fill = true; }
+  if (fill) await saveSheet(s);
+  token.sheetId = s.id;
+  applySheetToToken(s, token);
+  sheets.sort(byName);
+  renderList();
+}
+
+/** Crée une fiche à partir d'un token (nom, PV, DEF, initiative, ATK) et l'y lie. */
+export async function createSheetFromToken(token) {
+  const s = blankSheet();
+  sheets.push(s);
+  await saveSheet(s);
+  await linkToken(token, s.id);
+  return s;
+}
+
+// ---------------------------------------------------------------- panneau
+export function setSheetsOpen(open) {
+  $('#sheets-panel').classList.toggle('hidden', !open);
+  $('#btn-sheets').classList.toggle('active', open);
+  if (open) { renderList(); renderEditor(); }
+}
+function toggleSheetsPanel() {
+  setSheetsOpen($('#sheets-panel').classList.contains('hidden'));
+}
+
+/** Ouvre le panneau sur une fiche donnée. */
+export function openSheet(id) {
+  editing = getSheet(id);
+  setSheetsOpen(true);
+}
+
+async function createSheet() {
+  const s = blankSheet(sheets[0]?.edition || DEFAULT_EDITION);
+  s.name = tr('sheets.newName');
+  sheets.push(s);
+  sheets.sort(byName);
+  await saveSheet(s);
+  editing = s;
+  renderList();
+  renderEditor();
+  $('#sheets-editor [data-field="name"]')?.select();
+}
+
+async function deleteSheet(s) {
+  if (!(await ctx.askConfirm(tr('sheets.confirmDelete', { name: s.name || tr('misc.unnamed') })))) return;
+  await db.del('sheets', s.id);
+  sheets = sheets.filter((x) => x !== s);
+  if (editing === s) editing = null;
+  let changed = false;
+  for (const t of ctx.getTokens()) if (t.sheetId === s.id) { delete t.sheetId; changed = true; }
+  if (changed) ctx.onTokensChanged();
+  renderList();
+  renderEditor();
+}
+
+function renderList() {
+  const host = $('#sheets-list');
+  if (!host) return;
+  host.innerHTML = '';
+  if (!sheets.length) {
+    host.append(el('p', { class: 'tl-empty', text: tr('sheets.empty') }));
+    return;
+  }
+  const onScene = new Set((ctx?.getTokens() || []).map((t) => t.sheetId).filter(Boolean));
+  for (const s of sheets) {
+    const hp = s.hpMax > 0 ? ` · ${s.hp ?? s.hpMax}/${s.hpMax} PV` : '';
+    const sub = [s.profile, s.level ? `niv. ${s.level}` : ''].filter(Boolean).join(' ') + hp;
+    const row = el('button', { class: 'sh-item' + (s === editing ? ' sel' : '') }, [
+      el('span', { class: 'sh-item-name', text: s.name || tr('misc.unnamed') }),
+      onScene.has(s.id) ? el('span', { class: 'sh-item-onmap', text: '⛃', title: tr('sheets.onMap') }) : null,
+      el('span', { class: 'sh-item-sub', text: sub }),
+    ]);
+    row.addEventListener('click', () => { editing = s; renderList(); renderEditor(); });
+    host.append(row);
+  }
+}
+
+// ---------------------------------------------------------------- éditeur
+/** Champ lié à `editing[key]`. `num` : entier ou null. */
+function field(key, { label, num = false, wide = false, ph = '', maxlength } = {}) {
+  const s = editing;
+  const inp = el('input', {
+    type: num ? 'number' : 'text', step: num ? '1' : null, value: s[key] ?? '',
+    placeholder: ph, 'data-field': key, maxlength,
+  });
+  inp.addEventListener('input', () => {
+    s[key] = num ? (inp.value === '' ? null : Math.round(+inp.value)) : inp.value;
+    onSheetEdited(LINK.some(([, sk]) => sk === key));
+  });
+  return el('label', { class: 'ctl' + (wide ? ' sh-wide' : '') }, [el('span', { text: label }), inp]);
+}
+
+/** Paire courant / max (PV, PC, DR, PM). */
+function pool(cur, max, label, title) {
+  const s = editing;
+  const mk = (key) => {
+    const inp = el('input', { type: 'number', step: '1', min: '0', value: s[key] ?? '', 'data-field': key });
+    inp.addEventListener('input', () => {
+      s[key] = inp.value === '' ? null : Math.max(0, Math.round(+inp.value));
+      if (key === max && s[cur] == null && s[max] != null) s[cur] = s[max];
+      onSheetEdited(key === 'hp' || key === 'hpMax');
+    });
+    return inp;
+  };
+  return el('div', { class: 'ctl sh-pool', title }, [
+    el('span', { text: label }),
+    el('div', { class: 'sh-pool-row' }, [mk(cur), el('span', { text: '/' }), mk(max)]),
+  ]);
+}
+
+function textarea(key, label, rows = 3) {
+  const s = editing;
+  const ta = el('textarea', { rows: String(rows), 'data-field': key });
+  ta.value = s[key] || '';
+  ta.addEventListener('input', () => { s[key] = ta.value; onSheetEdited(false); });
+  return el('label', { class: 'ctl sh-wide' }, [el('span', { text: label }), ta]);
+}
+
+/** Une modification de la fiche : enregistrement différé, et si un champ
+ *  partagé a bougé, mise à jour immédiate des tokens liés sur la carte. */
+function onSheetEdited(linked) {
+  saveEditingSoon();
+  if (linked) {
+    let changed = false;
+    for (const t of ctx.getTokens()) if (t.sheetId === editing.id && applySheetToToken(editing, t)) changed = true;
+    if (changed) ctx.onTokensChanged();
+    renderListSoon();
+  }
+}
+const renderListSoon = debounce(() => renderList(), 300);
+
+function renderEditor({ keepFocus = false } = {}) {
+  const host = $('#sheets-editor');
+  if (!host) return;
+  // Re-rendu provoqué par un token pendant qu'on tape dans la fiche : on ne
+  // touche qu'aux champs partagés, pour ne pas voler le focus.
+  if (keepFocus && editing && host.dataset.sheetId === editing.id) {
+    for (const [, sk] of LINK) {
+      const inp = host.querySelector(`[data-field="${sk}"]`);
+      if (inp && document.activeElement !== inp) inp.value = editing[sk] ?? '';
+    }
+    return;
+  }
+  host.innerHTML = '';
+  host.dataset.sheetId = editing?.id || '';
+  if (!editing) {
+    host.append(el('p', { class: 'tl-empty', text: tr('sheets.pick') }));
+    return;
+  }
+  const s = editing;
+  const ed = EDITIONS[s.edition] || EDITIONS[DEFAULT_EDITION];
+
+  // --- identité
+  const edSel = el('select', { 'data-field': 'edition' });
+  for (const [k, v] of Object.entries(EDITIONS)) edSel.append(el('option', { value: k, text: v.label }));
+  edSel.value = s.edition;
+  edSel.addEventListener('change', () => { s.edition = edSel.value; saveEditingSoon(); renderEditor(); });
+
+  host.append(
+    el('div', { class: 'sh-grid sh-id' }, [
+      field('name', { label: tr('sheets.name'), wide: true }),
+      field('player', { label: tr('sheets.player') }),
+      el('label', { class: 'ctl' }, [el('span', { text: tr('sheets.edition') }), edSel]),
+      field('people', { label: s.edition === 'cof1' ? tr('sheets.race') : tr('sheets.people') }),
+      field('profile', { label: tr('sheets.profile') }),
+      field('level', { label: tr('sheets.level'), num: true }),
+    ]),
+  );
+
+  // --- caractéristiques
+  const chars = el('div', { class: 'sh-chars' });
+  chars.style.gridTemplateColumns = `repeat(${ed.chars.length}, minmax(0, 1fr))`;
+  for (const c of ed.chars) {
+    const inp = el('input', { type: 'number', step: '1', value: s.chars[c] ?? '' });
+    const mod = ed.scores ? el('span', { class: 'sh-mod', text: signed(cof1Mod(s.chars[c])) }) : null;
+    inp.addEventListener('input', () => {
+      s.chars[c] = inp.value === '' ? null : Math.round(+inp.value);
+      if (mod) mod.textContent = signed(cof1Mod(s.chars[c]));
+      saveEditingSoon();
+    });
+    chars.append(el('label', { class: 'sh-char' }, [el('span', { class: 'sh-char-lbl', text: c }), inp, mod]));
+  }
+  host.append(el('p', { class: 'floaty-sub', text: tr('sheets.chars') + (ed.scores ? '' : ` (${tr('sheets.modifiers')})`) }), chars);
+
+  // --- combat
+  host.append(
+    el('p', { class: 'floaty-sub', text: tr('sheets.combat') }),
+    el('div', { class: 'sh-grid' }, [
+      field('init', { label: tr('props.initiative') + ' 🔗', num: true }),
+      field('def', { label: 'DEF 🔗', num: true }),
+      field('rd', { label: 'RD', num: true }),
+      field('speed', { label: tr('sheets.speed'), ph: '10 m' }),
+      field('atkContact', { label: tr('sheets.atkContact'), ph: '+3', maxlength: '16' }),
+      field('atkDistance', { label: tr('sheets.atkDistance'), ph: '+2', maxlength: '16' }),
+      field('atkMagic', { label: tr('sheets.atkMagic'), ph: '+1', maxlength: '16' }),
+    ]),
+    el('div', { class: 'sh-grid sh-pools' }, [
+      pool('hp', 'hpMax', 'PV 🔗', tr('sheets.hpTitle')),
+      pool('luck', 'luckMax', 'PC', tr('sheets.luckTitle')),
+      pool('recovery', 'recoveryMax', ed.recovery, tr(ed.recovery === 'PR' ? 'sheets.recoveryTitlePR' : 'sheets.recoveryTitle')),
+      pool('mana', 'manaMax', 'PM', tr('sheets.manaTitle')),
+    ]),
+    el('p', { class: 'sh-hint', text: tr('sheets.linkHint') }),
+  );
+
+  // --- armes
+  const weapons = el('div', { class: 'sh-rows' });
+  s.weapons.forEach((w, i) => {
+    const mk = (k, ph, cls) => {
+      const inp = el('input', { type: 'text', value: w[k], placeholder: ph, class: cls });
+      inp.addEventListener('input', () => { w[k] = inp.value; saveEditingSoon(); });
+      return inp;
+    };
+    const x = el('button', { class: 'tl-x', text: '✕', title: tr('sheets.remove') });
+    x.addEventListener('click', () => { s.weapons.splice(i, 1); saveEditingSoon(); renderEditor(); });
+    weapons.append(el('div', { class: 'sh-weapon' }, [
+      mk('name', tr('sheets.weaponName'), 'sh-w-name'), mk('atk', 'ATK', 'sh-w-atk'),
+      mk('dm', 'DM', 'sh-w-dm'), mk('notes', tr('sheets.weaponNotes'), 'sh-w-notes'), x,
+    ]));
+  });
+  const addW = el('button', { class: 'btn btn-small', text: tr('sheets.addWeapon') });
+  addW.addEventListener('click', () => { s.weapons.push({ name: '', atk: '', dm: '', notes: '' }); saveEditingSoon(); renderEditor(); });
+  host.append(el('p', { class: 'floaty-sub', text: tr('sheets.weapons') }), weapons, addW);
+
+  // --- voies
+  const voies = el('div', { class: 'sh-voies' });
+  s.voies.forEach((v, i) => {
+    const name = el('input', { type: 'text', value: v.name, placeholder: tr('sheets.voieName'), class: 'sh-voie-name' });
+    name.addEventListener('input', () => { v.name = name.value; saveEditingSoon(); });
+    const x = el('button', { class: 'tl-x', text: '✕', title: tr('sheets.remove') });
+    x.addEventListener('click', () => { s.voies.splice(i, 1); saveEditingSoon(); renderEditor(); });
+    const ranks = el('div', { class: 'sh-ranks' });
+    for (let r = 0; r < VOIE_RANKS; r++) {
+      const box = el('input', { type: 'checkbox', title: tr('sheets.rank', { n: r + 1 }) });
+      box.checked = v.rank > r;
+      box.addEventListener('change', () => {
+        // cocher le rang N acquiert les rangs 1..N ; décocher le rang N retire N..5
+        v.rank = box.checked ? r + 1 : r;
+        saveEditingSoon();
+        renderEditor();
+      });
+      const cap = el('input', { type: 'text', value: v.caps[r], placeholder: tr('sheets.capacity', { n: r + 1 }) });
+      cap.addEventListener('input', () => { v.caps[r] = cap.value; saveEditingSoon(); });
+      ranks.append(el('div', { class: 'sh-rank' + (v.rank > r ? ' on' : '') }, [box, el('span', { class: 'sh-rank-n', text: String(r + 1) }), cap]));
+    }
+    voies.append(el('div', { class: 'sh-voie' }, [el('div', { class: 'sh-voie-head' }, [name, x]), ranks]));
+  });
+  const addV = el('button', { class: 'btn btn-small', text: tr('sheets.addVoie') });
+  addV.addEventListener('click', () => {
+    s.voies.push({ name: '', rank: 0, caps: Array(VOIE_RANKS).fill('') });
+    saveEditingSoon();
+    renderEditor();
+  });
+  host.append(el('p', { class: 'floaty-sub', text: tr('sheets.voies') }), voies, addV);
+
+  // --- inventaire, notes
+  host.append(
+    el('p', { class: 'floaty-sub', text: tr('sheets.gear') }),
+    textarea('equipment', tr('sheets.equipment'), 4),
+    field('wealth', { label: tr('sheets.wealth'), wide: true, ph: '12 pa, 30 pc' }),
+    textarea('notes', tr('sheets.notes'), 4),
+  );
+
+  const del = el('button', { class: 'btn btn-small btn-danger btn-block', text: tr('sheets.delete') });
+  del.addEventListener('click', () => deleteSheet(s));
+  host.append(del);
+}

@@ -4,6 +4,7 @@
 import { $, formatBytes } from '../util.js';
 import { t as tr } from '../i18n.js';
 import * as db from '../db.js';
+import * as sheets from '../sheets.js';
 import { S } from './state.js';
 import { askConfirm, showHint } from './ui.js';
 import { presentCurrent, push, thumbUrls, tokenImages } from './scene.js';
@@ -51,6 +52,7 @@ async function toggleFullscreen() {
 async function wipeAll() {
   if (!(await askConfirm(tr('confirm.wipe')))) return;
   await db.clearAll();
+  await sheets.reloadSheets();
   for (const u of thumbUrls.values()) URL.revokeObjectURL(u);
   thumbUrls.clear(); tokenImages.clear();
   S.decks = []; S.scenes = []; S.tokenLib = []; S.templates = [];

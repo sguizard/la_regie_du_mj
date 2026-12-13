@@ -4,6 +4,7 @@
 import { isDmLike, sortTokens, atkText } from '../model/tokens.js';
 import { clamp, $, el } from '../util.js';
 import { t as tr } from '../i18n.js';
+import * as sheets from '../sheets.js';
 import { S } from './state.js';
 import { askPrompt } from './ui.js';
 import { thumbUrls } from './scene.js';
@@ -129,7 +130,13 @@ export function tokenListRow(t) {
   del.addEventListener('click', (e) => { e.stopPropagation(); deleteTokens([t.id]); });
 
   const line2 = el('div', { class: 'tl-line2' });
-  line2.append(gear, eye, del);
+  line2.append(gear, eye);
+  if (t.sheetId && sheets.getSheet(t.sheetId)) {
+    const sh = el('button', { class: 'tl-btn', text: '📜', title: tr('sheets.openTitle') });
+    sh.addEventListener('click', (e) => { e.stopPropagation(); sheets.openSheet(t.sheetId); });
+    line2.append(sh);
+  }
+  line2.append(del);
 
   const hpWrap = el('span', { class: 'tl-hp' });
   if (hasHp) {

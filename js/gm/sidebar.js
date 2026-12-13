@@ -6,6 +6,7 @@ import * as db from '../db.js';
 import { importScenes } from '../import.js';
 import { t as tr } from '../i18n.js';
 import { buildBackup, isEmptyBackup, isBackupFormat, restoreBackup } from '../backup.js';
+import * as sheets from '../sheets.js';
 import { scenesOfDeck as filterDeckScenes, visibleSceneOrder as sceneOrder, copyScene, nextSceneOrder as nextOrderIn } from '../model/scenes.js';
 import { S } from './state.js';
 import { askPrompt, showHint, askConfirm } from './ui.js';
@@ -129,6 +130,7 @@ async function importCampaign(file) {
   clearUndo();
 
   await reloadAll();
+  await sheets.reloadSheets();
   refreshStorage();
   showHint(tr('backup.done'));
 }

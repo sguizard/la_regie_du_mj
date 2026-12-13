@@ -4,6 +4,7 @@
 import { removeTokens, atkText, setHp } from '../model/tokens.js';
 import { $, uid, el, clamp } from '../util.js';
 import { t as tr } from '../i18n.js';
+import * as sheets from '../sheets.js';
 import * as db from '../db.js';
 import { S } from './state.js';
 import { askPrompt, askConfirm } from './ui.js';
@@ -100,6 +101,7 @@ export function openTokenProps(t) {
   $('#tp-hp').value = t.hp ?? '';
   $('#tp-hpmax').value = t.hpMax ?? '';
   $('#tp-hpshare').value = t.hpShare || 'off';
+  renderSheetSelect(t);
   $('#token-props').classList.remove('hidden');
   renderAppearance();
   renderTokenConditions();
@@ -159,6 +161,8 @@ function toggleCondition(target, c, onChange) {
 
 // ---------------------------------------------------------------- liste des tokens (combat)
 export async function afterTokenEdit() {
+  // un token lié à une fiche PJ y remonte ses PV / DEF / initiative / nom
+  if (sheets.pullFromTokens(S.stage.tokens)) refreshOpenTokenProps();
   S.stage.invalidate();
   renderTokenList();
   refreshCombatAfterTokenChange();
@@ -170,6 +174,65 @@ export function setTokenHp(t, value) {
   if (!setHp(t, value)) return;
   if (S.stage.selectedTokenId === t.id) $('#tp-hp').value = t.hp;
   afterTokenEdit();
+}
+
+// ---------------------------------------------------------------- fiches PJ
+/** Une fiche a été modifiée et a réécrit des tokens de la scène : même chose
+ *  qu'afterTokenEdit, sans remonter vers la fiche (elle vient de faire foi). */
+export async function refreshAfterSheetEdit() {
+  S.stage.invalidate();
+  renderTokenList();
+  refreshCombatAfterTokenChange();
+  refreshOpenTokenProps();
+  await persistCurrentScene();
+  broadcastTokens();
+}
+
+/** Rafraîchit les champs partagés du panneau du token, s'il est ouvert. */
+function refreshOpenTokenProps() {
+  if ($('#token-props').classList.contains('hidden')) return;
+  const t = S.stage.tokens.find((x) => x.id === S.stage.selectedTokenId);
+  if (!t) return;
+  const set = (sel, v) => { if (document.activeElement !== $(sel)) $(sel).value = v; };
+  set('#tp-label', t.label || '');
+  set('#tp-type', t.type === 'pj' || t.type === 'pnj' ? t.type : '');
+  set('#tp-init', t.initiative ?? '');
+  set('#tp-def', t.def ?? '');
+  set('#tp-hp', t.hp ?? '');
+  set('#tp-hpmax', t.hpMax ?? '');
+  set('#tp-atk', atkText(t.atk));
+}
+
+function renderSheetSelect(t) {
+  const sel = $('#tp-sheet');
+  sel.innerHTML = '';
+  sel.append(el('option', { value: '', text: tr('sheets.none') }));
+  for (const s of sheets.allSheets()) sel.append(el('option', { value: s.id, text: s.name || tr('misc.unnamed') }));
+  sel.append(el('option', { value: '__new', text: tr('sheets.createFromToken') }));
+  sel.value = t.sheetId && sheets.getSheet(t.sheetId) ? t.sheetId : '';
+  $('#tp-sheet-open').disabled = !sel.value;
+}
+
+export function wireSheetLink() {
+  const selectedToken = () => S.stage.tokens.find((x) => x.id === S.stage.selectedTokenId);
+  $('#tp-sheet').addEventListener('change', async (e) => {
+    const t = selectedToken();
+    if (!t) return;
+    const v = e.target.value;
+    if (v === '__new') {
+      const s = await sheets.createSheetFromToken(t);
+      sheets.openSheet(s.id);
+    } else {
+      await sheets.linkToken(t, v || null);
+    }
+    renderSheetSelect(t);
+    refreshOpenTokenProps();
+    await refreshAfterSheetEdit();
+  });
+  $('#tp-sheet-open').addEventListener('click', () => {
+    const t = selectedToken();
+    if (t?.sheetId) sheets.openSheet(t.sheetId);
+  });
 }
 
 // ---------------------------------------------------------------- édition groupée

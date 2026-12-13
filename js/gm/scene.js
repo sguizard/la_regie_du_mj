@@ -4,6 +4,7 @@
 import * as db from '../db.js';
 import { blobToBitmap, $, throttle } from '../util.js';
 import * as combat from '../model/combat.js';
+import * as sheets from '../sheets.js';
 import { tokenMoves } from '../model/tokens.js';
 import { S } from './state.js';
 import { refreshStorage } from './topbar.js';
@@ -100,6 +101,8 @@ export async function selectScene(id) {
 
   const image = await blobToBitmap(s.imageBlob);
   S.stage.setScene(s, image, { fit: true });
+  // les PV d'un PJ ont pu bouger sur une autre carte : sa fiche fait foi
+  const sheetSynced = sheets.syncSceneTokens(S.stage.tokens);
   if (S.stage.fog) await S.stage.fog.loadBlob(s.fogBlob || null);
   clearUndo();
   updateFogUndoBtn();
@@ -121,6 +124,7 @@ export async function selectScene(id) {
   updateFrameGroupUI();
   renderTokenList();
   renderSidebar();
+  if (sheetSynced) await persistCurrentScene();
 }
 
 // ---------------------------------------------------------------- canvas : interactions

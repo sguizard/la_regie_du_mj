@@ -4,6 +4,20 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ## [Non publié]
 
+### Ajouté
+- **Fiches de personnage Chroniques Oubliées** (bouton **📜 Fiches PJ** en haut) : identité
+  (joueur·se, race / peuple, profil, niveau), caractéristiques (COF 1re éd., par défaut :
+  FOR, DEX, CON, INT, SAG, CHA, modificateur calculé ; COF 2e éd. : AGI, CON, FOR, PER,
+  CHA, INT, VOL en modificateurs), initiative, DEF, RD, attaques contact / distance /
+  magique, PV, PC, PR (DR en COF2), PM, armes, voies
+  (rangs 1 à 5 cochés, une capacité par rang), inventaire, richesse et notes. Les fiches
+  sont propres à la campagne, pas à une carte, et partent dans l'export JSON.
+- **Lien fiche ↔ token** : dans les propriétés d'un token, « Fiche PJ » le rattache à une
+  fiche existante ou en crée une depuis le token. Nom, PV, PV max, DEF et initiative
+  suivent alors dans les deux sens ; ouvrir une autre carte aligne ses tokens liés sur
+  la fiche, donc les blessures suivent le PJ d'une carte à l'autre. Un 📜 dans la liste
+  des tokens ouvre la fiche liée.
+
 ### Modifié
 - **Le code de la régie est découpé en modules** : l'ancien `js/gm.js` (2 700 lignes,
   état global) devient un point d'entrée et 15 modules `js/gm/*.js` (scène, combat,

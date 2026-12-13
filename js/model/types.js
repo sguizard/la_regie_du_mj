@@ -40,6 +40,7 @@
  * @property {string | number | null} [atk]  texte libre (« +4 / +6 ») ; nombre dans les anciennes données
  * @property {string | null} [dm]           notation de dés (« 2d6+3 »)
  * @property {string[]} [conditions]
+ * @property {string} [sheetId]          fiche PJ liée (js/sheets.js)
  * @property {Point} pos
  */
 

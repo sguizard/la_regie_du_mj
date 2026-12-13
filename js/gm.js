@@ -5,14 +5,16 @@ import * as db from './db.js';
 import { Stage } from './stage.js';
 import { $ } from './util.js';
 import { Bus } from './sync.js';
+import * as sheets from './sheets.js';
 import { applyI18n, t as tr } from './i18n.js';
 import { S } from './gm/state.js';
+import { askConfirm } from './gm/ui.js';
 import { rebroadcastPresent, reloadAll, selectScene, broadcastScene, persistCurrentScene } from './gm/scene.js';
 import { wireTopbar, updateBlackoutBtn, setPlayerPill, refreshStorage, _helloSeenRecently, setBlackout } from './gm/topbar.js';
 import { wireSidebar, renderSidebar } from './gm/sidebar.js';
 import { wireToolbar, wireWheelNumbers } from './gm/toolbar.js';
 import { wireCombat, renderInitiativeBar } from './gm/combat.js';
-import { wireMultiProps, renderTokenList } from './gm/tokens.js';
+import { wireMultiProps, refreshAfterSheetEdit, wireSheetLink, renderTokenList } from './gm/tokens.js';
 import { wireCanvas } from './gm/canvas.js';
 import { wireTplProps } from './gm/templates.js';
 import { wireKeyboard } from './gm/keyboard.js';
@@ -38,6 +40,12 @@ export async function initGM() {
   wireKeyboard();
   wireWheelNumbers();
   wireCombat();
+  await sheets.initSheets({
+    getTokens: () => (S.stage.scene ? S.stage.tokens : []),
+    onTokensChanged: refreshAfterSheetEdit,
+    askConfirm,
+  });
+  wireSheetLink();
   window.addEventListener('langchange', () => {
     applyI18n(document);
     updateBlackoutBtn();
